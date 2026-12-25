@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>ScreenDeck.ico</ApplicationIcon>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms"/>
+    <Resource Include="ScreenDeck.ico;Brand.png"/>
+    <Using Remove="System.Drawing"/>
+    <None Include="../../scripts/sunshine-apply.ps1" Link="sunshine-apply.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <ProjectReference Include="../ScreenDeck.Display/ScreenDeck.Display.csproj"/>
+    <ProjectReference Include="../ScreenDeck.Sunshine/ScreenDeck.Sunshine.csproj"/>
+  </ItemGroup>
+</Project>
+

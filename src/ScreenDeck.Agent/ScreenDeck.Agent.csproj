@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <PropertyGroup Condition="'$(SunshineHost)' == 'true'">
+    <OutputType>WinExe</OutputType>
+    <IntermediateOutputPath>obj/$(Configuration)/$(TargetFramework)/sunshine/</IntermediateOutputPath>
+    <OutputPath>bin/$(Configuration)/sunshine/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="obj/$(Configuration)/$(TargetFramework)/native/ScreenDeck.Native.dll" Link="ScreenDeck.Native.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CompileNative" BeforeTargets="PrepareForBuild"
+          Inputs="../../native/ScreenDeck.Native/bridge.cpp;../../native/ScreenDeck.Native/user.def;../../native/ScreenDeck.Native/kernel.def;../../third_party/parsec-vdd/parsec-vdd.h;../../scripts/native.ps1"
+          Outputs="obj/$(Configuration)/$(TargetFramework)/native/ScreenDeck.Native.dll">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../../scripts/native.ps1 -OutputDir obj/$(Configuration)/$(TargetFramework)/native" />
+    <ItemGroup>
+      <FileWrites Include="obj/$(Configuration)/$(TargetFramework)/native/*" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../ScreenDeck.Core/ScreenDeck.Core.csproj" />
+    <ProjectReference Include="../ScreenDeck.Display/ScreenDeck.Display.csproj" />
+    <ProjectReference Include="../ScreenDeck.Sunshine/ScreenDeck.Sunshine.csproj" />
+    <PackageReference Include="Serilog" Version="4.3.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+</Project>
+

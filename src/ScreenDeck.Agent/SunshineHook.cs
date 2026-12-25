@@ -1,0 +1,96 @@
+using ScreenDeck.Core;
+using ScreenDeck.Display;
+using ScreenDeck.Sunshine;
+using System.Diagnostics;
+using Serilog;
+
+namespace ScreenDeck.Agent;
+
+internal static class SunshineHook
+{
+    public const string OwnerVariable="SCREENDECK_SUN_OWNER";
+    public const string ServerVariable="SCREENDECK_SUN_PID";
+    static string Ticket => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ScreenDeck","sunshine-owner.txt");
+
+    public static bool Owns(Guid pending) =>
+        File.Exists(Ticket) && Guid.TryParse(File.ReadAllText(Ticket),out var owner) && pending==owner;
+
+    public static async Task<int> Run(bool start)
+    {
+        using var gate = new Mutex(false,@"Local\ScreenDeck.Prep",out bool first);
+        if (!first) throw new IOException("Concurrent Sunshine operation");
+        var journal=Guard.Journal;
+        if (!start)
+        {
+            if (!journal.IsPending || !Owns(LayoutJournal.Load(journal.Pending).Id))
+            {
+                Log.Information("Undo skipped: no matching Sunshine transaction");
+                return 0;
+            }
+            Log.Information("Sunshine Undo requested");
+            int code=await Resident.RequestStop();
+            if (code==0 && !journal.IsPending) File.Delete(Ticket);
+            return code;
+        }
+        if (Environment.GetEnvironmentVariable("SUNSHINE_APP_NAME")!=AppCatalog.Name)
+            throw new InvalidOperationException("Unexpected Sunshine application");
+        var client=ClientRequest.Read(Environment.GetEnvironmentVariable);
+        var config=SunshineFiles.Detect();
+        var expected=config.Output();
+        using var current=Process.GetCurrentProcess();
+        using var server=Process.GetProcessesByName("sunshine").Single(p=>p.SessionId==current.SessionId);
+        if (journal.IsPending || Driver.Present!=0 || Resident.IsReady())
+            throw new IOException("A pre-existing session cannot be taken over");
+        Log.Information("Sunshine Do client {@Client}, requested portrait {Mode}",client,DisplayProfile.Pad5.ToString());
+        var owner=Guid.NewGuid();
+        Environment.SetEnvironmentVariable(OwnerVariable,owner.ToString("N"));
+        Environment.SetEnvironmentVariable(ServerVariable,server.Id.ToString());
+        try
+        {
+            SunshineSession.Arm(owner,config);
+            await Resident.Start(DisplayProfile.Pad5);
+            if (!journal.IsPending || LayoutJournal.Load(journal.Pending).Id!=owner || !Owns(owner))
+                throw new IOException("Lost startup ownership");
+            var paths=MonitorPath.Active();
+            var virtualScreen=paths.Single(p=>p.Parsec);
+            if (paths.Count(p=>p.Source==virtualScreen.Source)!=1 ||
+                virtualScreen.Width!=2064 || virtualScreen.Height!=3096 ||
+                virtualScreen.Denominator==0 || virtualScreen.Numerator!=144L*virtualScreen.Denominator ||
+                OutputIdentity.Predict(virtualScreen.Path)!=expected || config.Output()!=expected ||
+                ServerGone(server.Id) || !Resident.IsReady())
+                throw new IOException("Sunshine capture target mismatch");
+            Log.Information("Sunshine Do ready {Transaction} on {Source}",owner,virtualScreen.Source);
+            Console.WriteLine($"PREP READY {owner}");
+            return 0;
+        }
+        catch
+        {
+            if (journal.IsPending && LayoutJournal.Load(journal.Pending).Id==owner)
+                await Resident.RequestStop();
+            SunshineSession.RemoveCursor(owner);
+            throw;
+        }
+    }
+
+    public static void Record(Guid id)
+    {
+        string temp=Ticket+"."+id.ToString("N");
+        File.WriteAllText(temp,id.ToString("N"));
+        File.Move(temp,Ticket,true);
+    }
+
+    // A service restart cannot execute the old process's Undo.
+    public static bool ServerGone(int pid)
+    {
+        try
+        {
+            using var process=Process.GetProcessById(pid);
+            using var self=Process.GetCurrentProcess();
+            return !string.Equals(process.ProcessName,"sunshine",StringComparison.OrdinalIgnoreCase) || process.SessionId!=self.SessionId;
+        }
+        catch (ArgumentException) { return true; }
+    }
+}
+
+

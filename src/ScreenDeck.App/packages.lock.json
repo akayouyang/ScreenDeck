@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0-windows7.0": {
+      "screendeck.core": {
+        "type": "Project"
+      },
+      "screendeck.display": {
+        "type": "Project",
+        "dependencies": {
+          "ScreenDeck.Core": "[1.0.0, )"
+        }
+      },
+      "screendeck.sunshine": {
+        "type": "Project"
+      }
+    }
+  }
+}
