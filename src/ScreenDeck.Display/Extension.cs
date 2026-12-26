@@ -47,6 +47,34 @@ public static class Extension
         }
     }
 
+    // Accept a drag only after initial activation. Keep the validated route and
+    // timings in the plan, never copy volatile CCD indices out of the live view.
+    public static bool TryFollowMove(Layout baseline,Layout plan,Layout live,out Layout next)
+    {
+        next=plan;
+        if(Verified(baseline,plan,live))return true;
+        var candidates=live.Active.Where(p=>p.IsVdd).ToArray();
+        if(candidates.Length!=1)return false;
+        var v=candidates[0];
+        var original=plan.Active.Single(p=>p.IsVdd);
+        var src=original.Route.Source;
+        var actual=v.Route.Source;
+        if(actual.Mode>=live.Modes.Length || actual.Adapter!=src.Adapter || actual.Id!=src.Id ||
+           v.Route.Target.Adapter!=original.Route.Target.Adapter || v.Route.Target.Id!=original.Route.Target.Id ||
+           v.Route.Target.Available==0)return false;
+        var pos=live.Desktop(v);
+        if(pos.Kind!=1 || pos.Adapter!=actual.Adapter || pos.Id!=actual.Id || (pos.X==0 && pos.Y==0))return false;
+        var modes=plan.Modes.ToArray();
+        modes[src.Mode]=plan.Desktop(original) with {X=pos.X,Y=pos.Y};
+        var moved=plan with {Modes=modes};
+        if(!Verified(baseline,moved,live))return false;
+        foreach(var p in baseline.Active.Select(baseline.Desktop))
+            if(pos.X<(long)p.X+p.A && p.X<(long)pos.X+pos.A &&
+               pos.Y<(long)p.Y+p.B && p.Y<(long)pos.Y+pos.B)return false;
+        next=moved;
+        return true;
+    }
+
     public static bool Verified(Layout baseline, Layout plan, Layout live)
     {
         if (!LayoutPlanner.Matches(baseline,WithoutVdd(live))) return false;

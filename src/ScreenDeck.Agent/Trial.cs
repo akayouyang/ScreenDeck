@@ -9,8 +9,10 @@ internal static class Trial
 {
     static Layout Select(DisplayConfig api,Layout baseline,Layout live,DisplayProfile profile)
     {
-        foreach (var candidate in Extension.Candidates(baseline,live,profile))
+        bool automatic=Environment.GetEnvironmentVariable(SunshineHook.OwnerVariable)!=null;
+        foreach (var route in Extension.Candidates(baseline,live,profile))
         {
+            var candidate=automatic?LiveMode.AlignTablet(route,profile):route;
             var output = candidate.Active.Single(p=>p.IsVdd);
             try
             {
@@ -129,20 +131,40 @@ internal static class Trial
         }
         Show(extended);
         Session.Print(MonitorPath.Active());
-        using var changes=mode=="hold" && Environment.GetEnvironmentVariable(SunshineHook.OwnerVariable)==null
-            ? new ModePipe(snap.Id) : null;
+        bool managed=Environment.GetEnvironmentVariable(SunshineHook.OwnerVariable)!=null;
+        using var changes=mode=="hold"? new ModePipe(snap.Id) : null;
         var settling=new Recovery(api,Guard.Journal,()=>Driver.Present,180,3000);
         bool Owned()=>!parent.HasExited && stop?.WaitOne(0)==false && Driver.Present==1 &&
             !lease.Fault.IsCompleted && LayoutJournal.Load(Guard.Journal.Pending).Id==snap.Id &&
-            !SunshineHook.Owns(snap.Id);
+            SunshineHook.Owns(snap.Id)==managed;
         async Task Check(Layout expected)
         {
             await settling.Stable(l=>Owned() && Extension.Verified(baseline,expected,l),read:api.VirtualInventory);
         }
+        async Task ConfirmTablet(Layout expected)
+        {
+            await Check(expected);
+            if(!managed)return;
+            var desktop=expected.Desktop(expected.Active.Single(p=>p.IsVdd));
+            var preset=new DisplayProfile(desktop.A,desktop.B,144);
+            if(preset.IsHd || preset==DisplayProfile.Seamless){
+                await TabletScale.Ensure(expected,preset,()=>Owned() &&
+                    Extension.Verified(baseline,expected,api.VirtualInventory()));
+                await Check(expected);
+            }
+        }
+        if(managed)await ConfirmTablet(plan);
+
         async Task<bool> Switch(DisplayProfile target)
         {
+            if(managed)
+            {
+                var screen=MonitorPath.Active().SingleOrDefault(s=>s.Parsec);
+                if(!Owned() || !target.IsTabletPreset() || screen==null ||
+                   !DisplayModes.Enumerate(screen).Contains(target))return false;
+            }
             Console.WriteLine($"HEALTH changing={target} id={snap.Id} pulses={lease.Pulses}");
-            var result=await LiveMode.Change(baseline,plan,target,api,api.VirtualInventory,Owned,Check);
+            var result=await LiveMode.Change(baseline,plan,target,api,api.VirtualInventory,Owned,ConfirmTablet,alignTablet:managed);
             plan=result.Plan;
             Console.WriteLine($"MODE id={snap.Id} request={target} applied={result.Applied} {result.Detail}");
             return result.Applied;
@@ -160,8 +182,24 @@ internal static class Trial
                 lease.MarkExpired();
                 throw new IOException("Monitor disappeared. Dropped stale lease");
             }
-            if (parent.HasExited || Driver.Present!=1 || !Extension.Verified(baseline,plan,api.VirtualInventory()))
-                throw new IOException("Lost recovery guard, device or extension");
+            if (parent.HasExited || Driver.Present!=1)
+                throw new IOException("Lost recovery guard or device");
+            Layout updated;
+            // A Windows Settings drag can briefly expose a partially rebuilt
+            // CCD inventory. Never apply a mode or accept pipe commands then.
+            for(int retry=0;;retry++){
+                try{
+                    if(Extension.TryFollowMove(baseline,plan,api.VirtualInventory(),out updated))break;
+                }catch(Win32Exception) when(retry<4){}
+                if(retry>=4 || mode!="hold" || !Owned())
+                    throw new IOException("Display identity, mode or physical layout changed");
+                await Task.Delay(150);
+            }
+            if(!ReferenceEquals(plan,updated)){
+                plan=updated;
+                var position=plan.Desktop(plan.Active.Single(p=>p.IsVdd));
+                Console.WriteLine($"MOVED virtual display ({position.X},{position.Y})");
+            }
             if (stop?.WaitOne(0)==true) break;
             if (changes!=null) await changes.Poll(Switch);
             if (mode=="hold" && timer.ElapsedMilliseconds-healthAt>=3000)

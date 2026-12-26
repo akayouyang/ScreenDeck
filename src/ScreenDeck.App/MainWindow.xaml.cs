@@ -56,6 +56,7 @@ public partial class MainWindow : Window
     async Task UpdateState()
     {
         var current=await Task.Run(Backend.Read);
+        streamMode=streamStore.Read();
         state=current;
         UpdateOverview(current);
         Displays.Text=string.Join("\n",current.Screens.Select(State.Describe));
@@ -138,6 +139,8 @@ public partial class MainWindow : Window
                 "switch"=>$"将当前手动虚拟屏切换至 {selected}，保持原主屏。校验失败时尝试恢复旧模式，无法确认时结束手动会话并恢复原布局。",
                 "stop"=>"结束手动会话，释放虚拟屏并复核原布局。",
                 _=>"按待恢复事务核对显示器，必要时回放原布局。"};
+            if(op=="start" && catalog.MissingTabletMode(selected))
+                plan+="\n尚未确认驱动支持这一模式，Windows 可能拒绝创建。此操作不会添加驱动预设。";
             if(MessageBox.Show(this,plan+"\n可能闪屏或移动窗口。请确认无活动串流。是否继续？","确认显示器操作",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
             {Notice.Text="已取消，未更改显示布局。";return;}
@@ -264,4 +267,3 @@ public partial class MainWindow : Window
         Application.Current.Shutdown(0);
     }
 }
-

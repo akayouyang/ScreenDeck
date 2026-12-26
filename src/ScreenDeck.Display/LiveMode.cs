@@ -18,13 +18,39 @@ public static class LiveMode
                                            p.Route.Source.Id==route.Source.Id))
             throw new InvalidDataException("Expected an independent virtual route");
         var modes=current.Modes.ToArray();
-        modes[route.Source.Mode]=current.Desktop(virtualScreen) with {A=request.Width,B=request.Height};
+        var old=current.Desktop(virtualScreen);
+        int x=old.X,y=old.Y;
+        foreach(var p in current.Active.Where(p=>!p.IsVdd).Select(current.Desktop))
+        {
+            bool vertical=old.Y<(long)p.Y+p.B && p.Y<(long)old.Y+old.B;
+            bool horizontal=old.X<(long)p.X+p.A && p.X<(long)old.X+old.A;
+            if(vertical && (long)old.X+old.A==p.X)x=checked(p.X-(int)request.Width);
+            if(horizontal && (long)old.Y+old.B==p.Y)y=checked(p.Y-(int)request.Height);
+            if(vertical && ((long)old.X+old.A==p.X || old.X==(long)p.X+p.A))
+                y=Math.Clamp(y,checked(p.Y-(int)request.Height+1),checked(p.Y+(int)p.B-1));
+            if(horizontal && ((long)old.Y+old.B==p.Y || old.Y==(long)p.Y+p.B))
+                x=Math.Clamp(x,checked(p.X-(int)request.Width+1),checked(p.X+(int)p.A-1));
+        }
+        modes[route.Source.Mode]=old with {X=x,Y=y,A=request.Width,B=request.Height};
         var updated=virtualScreen with {Route=route with {Target=route.Target with {HzN=request.Hz,HzD=1}}};
         return new(current.Paths.Select(p=>p==virtualScreen?updated:p).ToArray(),modes);
     }
 
+    // Align to the bottom of the leftmost physical screen without overlapping any panel.
+    public static Layout AlignTablet(Layout layout,DisplayProfile profile)
+    {
+        if(!profile.IsHd && profile!=DisplayProfile.Seamless)return layout;
+        var panel=layout.Active.Where(p=>!p.IsVdd).Select(layout.Desktop).MinBy(m=>m.X);
+        var screen=layout.Active.Single(p=>p.IsVdd);
+        var modes=layout.Modes.ToArray();
+        var mode=layout.Desktop(screen);
+        modes[screen.Route.Source.Mode]=mode with {
+            X=checked(panel.X-(int)mode.A),Y=checked(panel.Y+(int)panel.B-(int)mode.B)};
+        return layout with {Modes=modes};
+    }
+
     public static async Task<ModeResult> Change(Layout baseline,Layout current,DisplayProfile request,
-        IDisplaySystem api,Func<Layout> read,Func<bool> owns,Func<Layout,Task> confirm)
+        IDisplaySystem api,Func<Layout> read,Func<bool> owns,Func<Layout,Task> confirm,bool alignTablet=false)
     {
         void Guard(bool requireCurrent)
         {
@@ -39,6 +65,7 @@ public static class LiveMode
         }
         Guard(true);
         var next=Resize(current,request);
+        if(alignTablet)next=AlignTablet(next,request);
         try { api.Validate(next); }
         catch(Win32Exception ex)
         {

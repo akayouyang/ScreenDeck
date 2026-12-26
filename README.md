@@ -4,11 +4,27 @@ Windows 10/11 x64 · .NET 8 · C++ · MIT（第三方例外见 THIRD_PARTY_NOTIC
 
 ScreenDeck 是一个 Windows 虚拟显示器管理工具。使用 Sunshine 和 Moonlight 串流时，可以为平板创建独立扩展屏，在会话结束后核对并恢复原来的显示布局。
 
-[下载 v0.2.0 预发布版](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.2.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+[已发布的 v0.2.0](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.2.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 ![ScreenDeck 总览（模拟数据）](docs/overview.png)
 
 需要 .NET 8 桌面运行时和兼容的 Parsec VDD。安装包未签名，不含驱动、Sunshine 或 Moonlight。当前串流预设面向 vivo Pad5 Pro 竖屏，手动模式可另选分辨率及刷新率。
+
+## 0.3.0 · 本地版本
+
+总览支持高清与无缝一键切换。无缝竖屏采用 784×1176 @ 144 Hz 和 125% 缩放，高清模式采用 1248×1872 或 1872×1248 @ 144 Hz 和 200% 缩放。两种模式都在主屏左侧下沿对齐。沿用 Moonlight 原入口，按上次成功选择启动。
+
+## 0.2.2 · 更新记录
+
+总览支持切换串流方向以及原生、主屏匹配两组尺寸。保留现有 Moonlight 入口。虚拟屏仅改变坐标时跟随新位置，切换分辨率时尽量保持相邻边。详见[使用指南](docs/USER-GUIDE.md)。
+
+## 0.2.1 · 更新记录（未发布）
+
+- 本地包位于 `artifacts/release/ScreenDeck-0.2.1-win-x64.zip`。显示器管理可选择 vivo 横屏或竖屏，切换预设不会改写驱动。刷新时重新读取模式，Sunshine 入口保持竖屏。
+
+- 排查 `3096×2064 @ 144 Hz` 创建失败：Agent 报 `No independent route accepted by Windows`，全部 16 条虚拟路由被 Windows 以 Win32 31 拒绝。原因是 Parsec VDD 未配置该模式。
+- 本机已在 `HKLM\SOFTWARE\Parsec\vdd\3` 添加 `3096x2064@144` 槽位，`trial-validate` 与 `trial` 均通过，释放后无残留事务。此修复属于驱动模式配置，不随安装包分发。
+- 安装器新增 0.2.0 升级清单，支持从 0.1.0 与 0.2.0 就地升级到 0.2.1。
 
 ## 0.2.0 · 升级与界面
 

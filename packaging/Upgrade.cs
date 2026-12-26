@@ -34,7 +34,7 @@ internal sealed partial class Setup {
             old.Verify(source,false);
             return old;
         }
-        throw new IOException("无法识别此版本或文件已变化。仅支持从已发布的 0.1.0 升级，禁止降级。原文件已保留。");
+        throw new IOException("无法识别此版本或文件已变化。仅支持从受支持的 0.1.0、0.2.0、0.2.1 或 0.2.2 升级，禁止降级。原文件已保留。");
     }
 
     Setup Previous(){

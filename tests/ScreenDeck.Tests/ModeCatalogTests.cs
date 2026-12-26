@@ -5,6 +5,34 @@ namespace ScreenDeck.Tests;
 
 public class ModeCatalogTests
 {
+    [Fact]
+    public void PortraitOrWrongRateDoesNotImplyLandscapeSupport()
+    {
+        var c=new ModeCatalog();
+        c.Add(DisplayProfile.Pad5,false);
+        c.Add(new(3096,2064,60),true);
+        var target=DisplayProfile.Parse("vivo-landscape");
+        Assert.Equal("3096x2064@144",target.ToString());
+        Assert.Equal(DisplayProfile.Pad5,DisplayProfile.Parse("vivo"));
+        Assert.True(c.NeedsLandscapeCheck(target));
+        Assert.False(c.NeedsLandscapeCheck(DisplayProfile.Pad5));
+        Assert.False(c.NeedsLandscapeCheck(null));
+        Assert.Equal(new uint[]{60},c.Rates(3096,2064));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExactLandscapeMatchRetainsItsSource(bool windows)
+    {
+        var c=new ModeCatalog();
+        var target=DisplayProfile.Pad5Landscape;
+        c.Add(target,windows);
+        Assert.False(c.NeedsLandscapeCheck(target));
+        Assert.Equal(windows?"Windows 已列出":"Parsec 已配置",c.Source(target));
+        Assert.Equal(new uint[]{144},c.Rates(3096,2064));
+    }
+
     [Theory]
     [InlineData("2064 × 3096","144","2064x3096@144")]
     [InlineData(" 1920X1080 "," 120 ","1920x1080@120")]

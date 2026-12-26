@@ -47,7 +47,7 @@ try {
     try {
         dotnet "$app/ScreenDeck.App.dll" --preview-offline
         if($LASTEXITCODE){throw "UI preview failed: $preview"}
-        foreach($image in 'overview','active','recovery'){
+        foreach($image in 'overview','active','recovery','landscape','tablet','seamless'){
             if((Get-Item "$image.png").Length -lt 1024){throw "Invalid preview: $image"}
         }
         Write-Output "PASS isolated overview states: $preview"
@@ -60,7 +60,21 @@ try {
         }
     }finally{$zip.Dispose()}
     $exe="ScreenDeck-Setup-$version-x64.exe"
-    foreach($manifest in Get-ChildItem packaging/0.1.0-*.sha256){
+    $known=@('0.1.0-2a8a','0.1.0-ff73','0.2.0-4c72','0.2.1-ff40','0.2.2-78da')
+    $uninstallers=@{}
+    foreach($key in $known){
+        $manifest=Get-Item -LiteralPath "packaging/$key.sha256"
+        $entries=@{}
+        foreach($line in Get-Content -LiteralPath $manifest.FullName){
+            if($line -cnotmatch '^([A-F0-9]{64}) ((?:Application|runtime-m2-session)/[A-Za-z0-9][A-Za-z0-9._-]*)$'){
+                throw "Invalid upgrade inventory line in $key"
+            }
+            $entries.Add($Matches[2],$Matches[1])
+        }
+        foreach($required in 'Application/Uninstall.exe','Application/ScreenDeck.App.exe','runtime-m2-session/ScreenDeck.Agent.exe','runtime-m2-session/ScreenDeck.Native.dll'){
+            if(!$entries.ContainsKey($required)){throw "Missing $required in $key"}
+        }
+        $uninstallers.Add($entries['Application/Uninstall.exe'],$key)
         $options+="/resource:$($manifest.FullName),previous.$($manifest.BaseName)"
     }
     & $compiler @options /define:INSTALLER "/resource:$stage\payload.zip,payload" "/out:$bundle\$exe" @sources
@@ -92,6 +106,3 @@ try {
     $env:Path=$oldPath
     Pop-Location
 }
-
-
-

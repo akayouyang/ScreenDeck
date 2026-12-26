@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using ScreenDeck.Core;
 using ScreenDeck.Display;
 using System.IO;
 using System.Windows;
@@ -10,12 +11,12 @@ namespace ScreenDeck.App;
 public partial class MainWindow
 {
     static string Guidance(State s)=>s.Managed?"从 Moonlight 退出应用可结束串流。":
-        s.Ready?"结束手动会话时，请使用「释放虚拟屏」。":
+        s.Ready?"手动屏可配合 Desktop 使用。切换到 ScreenDeck 入口前，请退出 Desktop，再释放虚拟屏。":
         s.Allows("recover")?"请先确认没有活动会话，再恢复待处理布局。":
         s.Present>0?"已检测到其他虚拟屏，请检查占用情况。":
         s.Driver!="就绪"?"请在诊断中心核对 Parsec 虚拟显示驱动。":
         !s.Server || s.Integration!="已安装"?"手动模式可用，串流前请检查 Sunshine 集成。":
-        "可从 Moonlight 连接，或在此手动创建虚拟屏。";
+        "使用 Moonlight 的 ScreenDeck 入口时会自动创建虚拟屏，无需手动创建。";
 
     void UpdateOverview(State s)
     {
@@ -67,7 +68,42 @@ public partial class MainWindow
             Notice.Text=Guidance(sample);
             if(Start.IsEnabled!=sample.Allows("start") || Stop.IsEnabled || Recover.IsEnabled!=sample.Allows("recover"))
                 throw new IOException("Unsafe overview actions");
-            var size=sample.Ready?new Size(924,600):new Size(1024,718);
+            RenderPage(sample.Ready?"active.png":sample.Pending.HasValue?"recovery.png":"overview.png",
+                sample.Ready?new Size(924,600):new Size(1024,718));
+        }
+        state=idle;
+        UpdateOverview(idle);
+        streamMode=DisplayProfile.MatchedLandscape;
+        ModeStatus();
+        Recover.IsEnabled=false;
+        Backup.IsEnabled=true;
+        if(DeviceBadge.Text!="横屏" || !SelectedMode.Text.Contains("1872 × 1248") ||
+           RotateTablet.Content.ToString()!="切换至竖屏")throw new IOException("Invalid automatic orientation");
+        Notice.Text="自动连接使用 1872 × 1248，手动预设不变。";
+        RenderPage("tablet.png",new Size(1024,718));
+        streamMode=DisplayProfile.Seamless;
+        ModeStatus();
+        if(!SeamButton.IsEnabled || SeamButton.Content.ToString()!="切换至高清" ||
+           !SelectedMode.Text.Contains("784 × 1176"))throw new IOException("Invalid seamless preview");
+        Notice.Text="下次串流使用无缝竖屏，位于主屏左侧，下沿对齐。";
+        RenderPage("seamless.png",new Size(1024,718));
+        streamMode=DisplayProfile.Pad5;
+        Nav.SelectedIndex=1;
+        MapStatus.Text="1 台活动   ·   0 台虚拟";
+        Displays.Text="主屏    "+State.Describe(panel);
+        Notice.Text="手动模式预览    ·    Sunshine 保持竖屏";
+        Landscape(this,new RoutedEventArgs());
+        if(Selection!=DisplayProfile.Pad5Landscape || !ModeNote.Text.Contains("创建可能失败"))
+            throw new IOException("Missing landscape fallback");
+        catalog.Add(DisplayProfile.Pad5Landscape,false);
+        Landscape(this,new RoutedEventArgs());
+        if(!ModeHint.Text.Contains("Parsec 已配置") || saved!=DisplayProfile.Pad5 || DeviceBadge.Text!="竖屏")
+            throw new IOException("Landscape selection failed");
+        RenderPage("landscape.png",new Size(1024,718));
+        Vivo(this,new RoutedEventArgs());
+        if(Selection!=DisplayProfile.Pad5 || DeviceBadge.Text!="竖屏")throw new IOException("Portrait selection failed");
+
+        void RenderPage(string path,Size size){
             view.Measure(size);
             view.Arrange(new Rect(size));
             view.UpdateLayout();
@@ -75,9 +111,8 @@ public partial class MainWindow
             bitmap.Render(view);
             var encoder=new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var file=File.Create(sample.Ready?"active.png":sample.Pending.HasValue?"recovery.png":"overview.png");
+            using var file=File.Create(path);
             encoder.Save(file);
         }
     }
 }
-

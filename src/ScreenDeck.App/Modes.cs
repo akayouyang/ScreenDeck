@@ -14,7 +14,8 @@ namespace ScreenDeck.App;
 
 public partial class MainWindow
 {
-    readonly ModeCatalog catalog=new();
+    ModeCatalog catalog=new();
+    string? slotWarning;
     DisplayProfile saved=DisplayProfile.Pad5;
     bool editing;
     string? settingsWarning;
@@ -23,8 +24,6 @@ public partial class MainWindow
 
     void SetupModes()
     {
-        try {DisplayModes.ReadSlots(catalog);}
-        catch(Exception ex){settingsWarning="读取驱动预设失败："+ex.Message;}
         try {if(File.Exists(preference))saved=new ProfileStore(preference).Load();}
         catch(Exception){settingsWarning="上次预设无法读取，已临时使用 vivo 竖屏。";}
         SetMode(saved);
@@ -75,18 +74,28 @@ public partial class MainWindow
         var active=state?.Screens.FirstOrDefault(s=>s.Parsec);
         SelectedMode.Text=(active!=null?"当前输出    "+State.Describe(active):
             "手动模式    "+(value==null?"请检查显示器设置":$"{SizeOf(value)}   ·   {value.Hz} Hz"))+
-            "\n串流预设    2064 × 3096   ·   144 Hz";
-        DeviceBadge.Text=active!=null?"已连接":"竖屏";
+            $"\n串流预设    {streamMode.TabletLabel}   ·   {SizeOf(streamMode)}   ·   {streamMode.Hz} Hz";
+        uint width=active?.Width??streamMode.Width,height=active?.Height??streamMode.Height;
+        UpdateTabletButtons();
+        DeviceBadge.Text=width>height?"横屏":width==height?"方形":"竖屏";
+        DeviceFrame.Width=width>height?106:68;
+        DeviceFrame.Height=width>=height?68:106;
+        Canvas.SetLeft(DeviceFrame,width>height?85:123);
+        Canvas.SetTop(DeviceFrame,width>=height?42:4);
         ModeHint.Text=value==null?"请输入 320–8192 的宽和高，以及 24–240 的整数刷新率。":
             $"{(value.Width<value.Height?"竖屏":value.Width==value.Height?"方形":"横屏")}   ·   {SizeOf(value)}   ·   {value.Hz} Hz   ·   {catalog.Source(value)}"+
             (saved==value?"":"   ·   未保存");
-        ModeNote.Text=settingsWarning ?? (state?.Managed==true?"Sunshine 正在管理虚拟屏，请从 Moonlight 退出应用。":
+        ModeNote.Text=state?.Managed==true?"Sunshine 正在管理虚拟屏，请从 Moonlight 退出应用。":
             manual?(!listed?"仅可切换至 Windows 为当前虚拟屏列出的组合。":
                 IsCurrent(value!)?"当前虚拟屏已使用此模式。":"将在原虚拟屏上切换，验证失败时尝试恢复。"):
-            "可直接输入尺寸和刷新率。仅用于手动创建，不改变 Sunshine 竖屏入口。");
+            slotWarning ?? settingsWarning ?? (catalog.NeedsLandscapeCheck(value)?
+            "未检测到 3096 × 2064 @ 144 Hz 横屏模式。竖屏配置不能替代横屏，创建可能失败。请核对驱动后刷新，或改选竖屏。":
+            catalog.MissingTabletMode(value)?"未发现对应驱动模式。请核对 Parsec 配置，或选择原生分辨率。":
+            "仅用于手动创建。自动连接使用总览中的串流预设。");
     }
 
     void Vivo(object sender,RoutedEventArgs e)=>SetMode(DisplayProfile.Pad5);
+    void Landscape(object sender,RoutedEventArgs e)=>SetMode(DisplayProfile.Pad5Landscape);
 
     void SavePreset(object sender,RoutedEventArgs e)
     {
@@ -119,6 +128,11 @@ public partial class MainWindow
         Inactive.Text=data.inactive.Length==0?"":"未启用    "+string.Join("、",data.inactive);
         Displays.Text=string.Join("\n",current.Screens.Select(s=>
             (s.Parsec?"虚拟屏":s.X==0 && s.Y==0?"主屏":"物理屏")+"    "+State.Describe(s)));
+        // Rebuild both sources so that old sessions and removed slots do not survive refresh.
+        catalog=new ModeCatalog();
+        slotWarning=null;
+        try {DisplayModes.ReadSlots(catalog);}
+        catch(Exception ex){slotWarning="无法核对驱动预设："+ex.Message;}
         liveModes=data.reported.ToHashSet();
         foreach(var m in data.reported)catalog.Add(m,true);
         if(Selection is {} selected)SetMode(selected);

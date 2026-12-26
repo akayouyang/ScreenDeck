@@ -42,21 +42,22 @@ internal static class SunshineHook
         using var server=Process.GetProcessesByName("sunshine").Single(p=>p.SessionId==current.SessionId);
         if (journal.IsPending || Driver.Present!=0 || Resident.IsReady())
             throw new IOException("A pre-existing session cannot be taken over");
-        Log.Information("Sunshine Do client {@Client}, requested portrait {Mode}",client,DisplayProfile.Pad5.ToString());
+        var mode=new StreamPreset(Path.GetDirectoryName(Ticket)!).Read();
+        Log.Information("Sunshine Do client {@Client}, requested mode {Mode}",client,mode.ToString());
         var owner=Guid.NewGuid();
         Environment.SetEnvironmentVariable(OwnerVariable,owner.ToString("N"));
         Environment.SetEnvironmentVariable(ServerVariable,server.Id.ToString());
         try
         {
             SunshineSession.Arm(owner,config);
-            await Resident.Start(DisplayProfile.Pad5);
+            await Resident.Start(mode);
             if (!journal.IsPending || LayoutJournal.Load(journal.Pending).Id!=owner || !Owns(owner))
                 throw new IOException("Lost startup ownership");
             var paths=MonitorPath.Active();
             var virtualScreen=paths.Single(p=>p.Parsec);
             if (paths.Count(p=>p.Source==virtualScreen.Source)!=1 ||
-                virtualScreen.Width!=2064 || virtualScreen.Height!=3096 ||
-                virtualScreen.Denominator==0 || virtualScreen.Numerator!=144L*virtualScreen.Denominator ||
+                virtualScreen.Width!=mode.Width || virtualScreen.Height!=mode.Height ||
+                virtualScreen.Denominator==0 || virtualScreen.Numerator!=(long)mode.Hz*virtualScreen.Denominator ||
                 OutputIdentity.Predict(virtualScreen.Path)!=expected || config.Output()!=expected ||
                 ServerGone(server.Id) || !Resident.IsReady())
                 throw new IOException("Sunshine capture target mismatch");

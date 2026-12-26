@@ -8,6 +8,9 @@ public static class LogAdvice
         {
             string? help=line switch
             {
+                _ when line.Contains("A pre-existing session cannot be taken over")=>
+                    "ScreenDeck 入口无法接管已有会话。请先在 Moonlight 退出 Desktop，再释放手动虚拟屏。若没有手动屏，请核对待恢复布局和其他虚拟屏。确认虚拟屏为零后直接启动 ScreenDeck 入口。",
+                _ when line.Contains("No independent route accepted by Windows")=>"Windows 未接受独立扩展布局。请核对 Parsec 的宽、高和刷新率是否与所选模式一致，横竖屏需分别配置。确认布局恢复后再刷新模式。",
                 _ when line.Contains("EARLY-LOSS baseline verified")=>"启动时虚拟屏消失。已核对原布局并准备补建，请查看后续是否出现 EXTENDED。",
                 _ when line.Contains("Display state not confirmed")=>"显示状态未稳定。刷新总览，确认原布局已恢复、虚拟屏数量为零后再试。",
                 _ when line.Contains("Sunshine capture target mismatch")=>"捕获目标与独立竖屏不一致。请核对 Sunshine 的输出标识与虚拟屏模式。",

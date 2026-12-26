@@ -31,13 +31,16 @@ public static class DisplayModes
         }
     }
 
+    // Parsec VDD exposes exactly five configurable slots, numbered 0..4.
+    public static bool ValidSlot(string name)=>name is "0" or "1" or "2" or "3" or "4";
+
     public static void ReadSlots(ModeCatalog target)
     {
         using var vdd=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Parsec\vdd",false);
         if(vdd==null)return;
         foreach(var name in vdd.GetSubKeyNames())
         {
-            if(!int.TryParse(name,out _))continue;
+            if(!ValidSlot(name))continue;
             using var slot=vdd.OpenSubKey(name,false);
             if(slot?.GetValue("width") is int w && slot.GetValue("height") is int h && slot.GetValue("hz") is int f)
                 target.Add(new((uint)w,(uint)h,(uint)f),false);

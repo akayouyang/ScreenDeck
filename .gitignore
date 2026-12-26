@@ -1,4 +1,5 @@
 .work/
+.workbuddy/
 bin/
 obj/
 .vs/

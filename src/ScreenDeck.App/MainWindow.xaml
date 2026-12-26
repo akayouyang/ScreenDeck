@@ -75,7 +75,7 @@
          <Path Data="M65 102 L65 112 50 116 101 116 87 112 87 102" Fill="#78BEE6"/>
          <Path Data="M13 83 L62 36 87 61 106 45 140 79 V93 H13 Z" Fill="#28587A"/>
          <Path Data="M13 74 L45 57 68 77 109 53 140 68 V93 H13 Z" Fill="#357CA1"/>
-         <Border Canvas.Left="123" Canvas.Top="4" CornerRadius="8" Width="68" Height="106" Background="#103B42" BorderBrush="#65DDBF" BorderThickness="2">
+         <Border x:Name="DeviceFrame" Canvas.Left="123" Canvas.Top="4" CornerRadius="8" Width="68" Height="106" Background="#103B42" BorderBrush="#65DDBF" BorderThickness="2">
           <TextBlock x:Name="DeviceBadge" Text="竖屏" FontSize="13" Foreground="#95F5D9" HorizontalAlignment="Center" VerticalAlignment="Center"/>
          </Border>
         </Canvas>
@@ -83,9 +83,13 @@
         <StackPanel Orientation="Horizontal"><Ellipse x:Name="HealthDot" Width="9" Height="9" Fill="#94B0CF" Margin="0,0,9,0"/><TextBlock Foreground="#B9DEFF">虚拟显示器   /   vivo Pad5 Pro</TextBlock></StackPanel>
         <TextBlock x:Name="Hero" FontSize="29" FontWeight="SemiBold" Margin="0,9,0,0"/>
         <TextBlock x:Name="SelectedMode" Style="{StaticResource sub}" Foreground="#D2E6F8" Margin="0,8,200,18"/>
-        <WrapPanel><Button x:Name="Start" Click="Command" Tag="start" Background="#96D3FF" Foreground="#102539">创建虚拟屏</Button>
+        <WrapPanel>
+         <Button x:Name="SeamButton" Click="ToggleSeam" Background="#67E1C3" Foreground="#102539" ToolTip="竖屏 784 × 1176，125% 缩放，左侧下沿对齐。再次点击返回高清竖屏。">切换至无缝</Button>
+         <Button x:Name="RotateTablet" Click="Rotate" ToolTip="空闲时保存下次连接方向。已有会话时立即切换，可能闪屏。">切换横竖屏</Button>
+         <Button x:Name="Density" Click="ToggleDensity" ToolTip="在原生尺寸和高清模式之间切换。">切换至高清</Button>
+         <Button x:Name="Start" Click="Command" Tag="start">手动创建</Button>
          <Button x:Name="Stop" Click="Command" Tag="stop">释放虚拟屏</Button>
-         <Button Click="OpenDisplays">调整显示模式</Button></WrapPanel>
+         <Button Click="OpenDisplays">显示设置</Button></WrapPanel>
        </StackPanel>
        </Grid>
       </Border>
@@ -120,7 +124,8 @@
       <Border Style="{StaticResource panel}" Padding="20,16">
        <StackPanel>
         <DockPanel>
-         <Button DockPanel.Dock="Right" Click="Vivo" Padding="12,6" Margin="0">恢复 vivo 竖屏预设</Button>
+         <Button DockPanel.Dock="Right" Click="Landscape" Padding="12,6" Margin="0" ToolTip="3096 × 2064 · 144 Hz，仅选择手动模式">vivo 横屏</Button>
+         <Button DockPanel.Dock="Right" Click="Vivo" Padding="12,6" Margin="0,0,8,0" ToolTip="2064 × 3096 · 144 Hz，仅选择手动模式">vivo 竖屏</Button>
          <TextBlock Style="{StaticResource title}">手动创建虚拟屏</TextBlock>
         </DockPanel>
         <Grid Margin="0,8,0,0">
@@ -183,7 +188,7 @@
       </StackPanel></Border>
       <Border Style="{StaticResource panel}"><StackPanel><TextBlock Style="{StaticResource title}">串流生命周期</TextBlock>
        <TextBlock x:Name="Automation" Style="{StaticResource sub}"/>
-       <TextBlock Style="{StaticResource sub}">01　连接时备份布局，创建独立竖屏。&#10;02　启动前若设备短暂出现后消失，复核原布局后最多补建一次。&#10;03　最后一个客户端断开且编码结束后，保留 15 秒重连时间。&#10;04　正常退出或进程异常时，由守护进程核对并恢复原布局。</TextBlock>
+       <TextBlock Style="{StaticResource sub}">01　连接时备份布局，按串流预设创建扩展屏。&#10;02　启动前若设备短暂出现后消失，复核原布局后最多补建一次。&#10;03　最后一个客户端断开且编码结束后，保留 15 秒重连时间。&#10;04　正常退出或进程异常时，由守护进程核对并恢复原布局。</TextBlock>
        <Button HorizontalAlignment="Left" Click="ShowAgent">查看 Agent 日志</Button></StackPanel></Border>
      </StackPanel>
      <StackPanel>
@@ -200,4 +205,3 @@
   </DockPanel>
  </Grid>
 </Window>
-

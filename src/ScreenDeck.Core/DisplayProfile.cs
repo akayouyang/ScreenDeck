@@ -7,6 +7,17 @@ public sealed record DisplayProfile(uint Width, uint Height, uint Hz)
 {
     public static DisplayProfile Standard => new(2560,1440,60);
     public static DisplayProfile Pad5 => new(2064,3096,144);
+    public static DisplayProfile Pad5Landscape => new(3096,2064,144);
+    public static DisplayProfile MatchedLandscape => new(1872,1248,144);
+    public static DisplayProfile MatchedPortrait => new(1248,1872,144);
+    public static DisplayProfile Seamless => new(784,1176,144);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsHd => this==MatchedPortrait || this==MatchedLandscape;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string TabletLabel => this==Seamless?"无缝 · 125%":IsHd?"高清 · 200%":"原生";
+    public DisplayProfile RotateTablet() => this==Seamless ? MatchedLandscape : Transposed();
+    public DisplayProfile Transposed()=>new(Height,Width,Hz);
+    public bool IsTabletPreset()=>this==Pad5 || this==Pad5Landscape || IsHd || this==Seamless;
 
 
     public DisplayProfile Checked()
@@ -23,11 +34,12 @@ public sealed record DisplayProfile(uint Width, uint Height, uint Hz)
         static uint Number(string s) => uint.Parse(s,NumberStyles.None,CultureInfo.InvariantCulture);
         if (input=="standard") return Standard;
         if (input=="vivo") return Pad5;
+        if (input=="vivo-landscape") return Pad5Landscape;
 
         var fields=input.Split('@');
         if (fields.Length==2 && fields[0].Split('x') is [var w,var h])
             return new DisplayProfile(Number(w),Number(h),Number(fields[1])).Checked();
-        throw new FormatException("Use standard, vivo or WIDTHxHEIGHT@HZ");
+        throw new FormatException("Use standard, vivo, vivo-landscape or WIDTHxHEIGHT@HZ");
     }
 }
 
@@ -55,4 +67,3 @@ public sealed class ProfileStore(string file)
         finally { File.Delete(temp); }
     }
 }
-
