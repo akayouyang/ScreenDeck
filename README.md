@@ -4,13 +4,13 @@ Windows 10/11 x64 · .NET 8 · C++ · MIT（第三方例外见 THIRD_PARTY_NOTIC
 
 ScreenDeck 是一个 Windows 虚拟显示器管理工具。使用 Sunshine 和 Moonlight 串流时，可以为平板创建独立扩展屏，在会话结束后核对并恢复原来的显示布局。
 
-[已发布的 v0.2.0](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.2.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+[最新版本 v0.3.0](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.3.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 ![ScreenDeck 总览（模拟数据）](docs/overview.png)
 
 需要 .NET 8 桌面运行时和兼容的 Parsec VDD。安装包未签名，不含驱动、Sunshine 或 Moonlight。当前串流预设面向 vivo Pad5 Pro 竖屏，手动模式可另选分辨率及刷新率。
 
-## 0.3.0 · 本地版本
+## 0.3.0 · 更新记录
 
 总览支持高清与无缝一键切换。无缝竖屏采用 784×1176 @ 144 Hz 和 125% 缩放，高清模式采用 1248×1872 或 1872×1248 @ 144 Hz 和 200% 缩放。两种模式都在主屏左侧下沿对齐。沿用 Moonlight 原入口，按上次成功选择启动。
 
