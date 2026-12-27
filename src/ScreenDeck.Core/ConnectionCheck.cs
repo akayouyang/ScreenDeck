@@ -10,6 +10,7 @@ public sealed record ConnectionCheck(bool Ready,bool Pending,int Present,bool Ma
     bool DriverOk,bool Server,bool Integrated,bool ModeKnown,DisplayProfile Preset,
     DisplayProfile? Actual=null,int? Scale=null)
 {
+    public double? MeasuredHz {get;init;}
     public HealthCode Code(){
         if(!Ready && Pending)return Present==0?HealthCode.Recovery:HealthCode.Transition;
         if(Ready && (!Pending || Present!=1))return HealthCode.Transition;
@@ -20,7 +21,7 @@ public sealed record ConnectionCheck(bool Ready,bool Pending,int Present,bool Ma
         if(!Integrated)return HealthCode.Entry;
         if(!Ready)return ModeKnown?HealthCode.Available:HealthCode.Mode;
         if(Actual==null)return HealthCode.MissingOutput;
-        if(Actual!=Preset)return HealthCode.Mismatch;
+        if(Actual!=Preset || (MeasuredHz is double hz && Math.Abs(hz-Preset.Hz)>=0.01))return HealthCode.Mismatch;
         int? goal=Preset.IsHd?200:Preset==DisplayProfile.Seamless?125:null;
         if(goal.HasValue && !Scale.HasValue)return HealthCode.DpiUnknown;
         if(goal.HasValue && Scale!=goal)return HealthCode.DpiMismatch;
@@ -37,6 +38,8 @@ public sealed record ConnectionCheck(bool Ready,bool Pending,int Present,bool Ma
         HealthCode.Entry=>"请从 Sunshine 集成页核对入口与输出屏。",
         HealthCode.Mode=>"未找到目标分辨率和刷新率，请选择驱动已配置的模式。",
         HealthCode.MissingOutput=>"暂时无法确认独立虚拟屏的输出，请刷新显示器状态。",
+        HealthCode.Mismatch when Actual!=null && MeasuredHz is double measured=>
+            $"实际 {Actual.Width}×{Actual.Height} @ {measured:0.###} Hz，预设 {Preset}。请核对可用模式后再切换。",
         HealthCode.Mismatch=>"当前输出与下次串流预设不同，请核对分辨率和刷新率。",
         HealthCode.DpiUnknown=>"实际缩放未知，请在 Windows 显示设置中只读核对。",
         HealthCode.DpiMismatch=>"虚拟屏缩放与目标不符，请检查当前分辨率允许的缩放范围。",

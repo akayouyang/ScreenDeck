@@ -111,7 +111,10 @@ internal static class Guard
                         reaping=SunshineSession.Reap(snap.Id,control!.Stop,shutdown.Token);
                     if (server!=0 && now>=nextServerCheck)
                     {
-                        if (SunshineHook.ServerGone(server)) control!.Stop.Set();
+                        if (SunshineHook.ServerGone(server)){
+                            if(!control!.Stop.WaitOne(0))Relay($"SERVER_GONE {snap.Id}");
+                            control.Stop.Set();
+                        }
                         nextServerCheck=now+2000;
                     }
                     timedOut = resident && Volatile.Read(ref ready)==1
@@ -152,7 +155,13 @@ internal static class Guard
         }
         finally
         {
-            bool applied = await recovery.Restore(snap.Id,!drill && mode is not ("trial-validate" or "inspect-modes"));
+            bool applied;
+            try{
+                applied=await recovery.Restore(snap.Id,!drill && mode is not ("trial-validate" or "inspect-modes"));
+            }catch{
+                Relay($"RESTORE_UNCONFIRMED {snap.Id}");
+                throw;
+            }
             Relay($"RESTORED applied={applied} id={snap.Id}");
             if (owner.HasValue) SunshineSession.RemoveCursor(snap.Id);
         }

@@ -48,8 +48,27 @@ public sealed record CatalogPreview(string DirectoryPath,CatalogChange Change)
         }
         var doc=JsonNode.Parse(after.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble)?after.AsSpan(3):after)!;
         var item=doc["apps"]!.AsArray().SingleOrDefault(x=>x?["name"]?.ToString()==AppCatalog.Name);
-        if(item==null) return "移除 ScreenDeck 入口";
-        var cmd=item["cmd"]?.ToString();
+        var original=JsonNode.Parse(before.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble)?before.AsSpan(3):before)!;
+        var prior=original["apps"]!.AsArray().SingleOrDefault(x=>x?["name"]?.ToString()==AppCatalog.Name);
+        var current=AppCatalog.Entry(agent);
+        string priorLabel=prior==null?"无入口":JsonNode.DeepEquals(prior,current)?"当前版入口":"旧版或设置有变动";
+        string Summary(string destination)
+        {
+            List<string> changes=[];
+            if(prior!=null && item!=null){
+                foreach(var (field,label) in new (string,string)[]{
+                    ("cmd","会话监测"),("working-dir","工作目录"),("prep-cmd","启动与退出动作"),
+                    ("auto-detach","自动分离"),("wait-all","等待策略"),("elevated","权限"),
+                    ("exit-timeout","退出超时"),("image-path","图标")
+                }){
+                    if(!JsonNode.DeepEquals(prior[field],item[field]))changes.Add(label);
+                }
+            }
+            var details=changes.Count==0?"":"\n变动项包括    "+string.Join("、",changes);
+            return $"ScreenDeck    {priorLabel} → {destination}"+details+
+                "\n只调整此入口，保留其他应用及 sunshine.conf。应用后可在集成页查看匹配的回滚备份。";
+        }
+        if(item==null)return Summary("移除 ScreenDeck 入口");
         if(Change.Operation=="rollback" && !JsonNode.DeepEquals(item,AppCatalog.Entry(agent)))
         {
             var legacy=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(agent)!,"..","runtime-m2","ScreenDeck.Agent.exe"));
@@ -57,8 +76,8 @@ public sealed record CatalogPreview(string DirectoryPath,CatalogChange Change)
             foreach(var key in new[]{"cmd","auto-detach","wait-all","elevated","exit-timeout"})expected.Remove(key);
             if(!JsonNode.DeepEquals(item,expected) || !File.Exists(legacy))
                 throw new IOException("备份中的旧入口无法验证，已停止。");
-            return "恢复旧版 Do / Undo 入口，普通断开后需在 Moonlight 手动退出应用。";
+            return Summary("恢复旧版 Do / Undo 入口，普通断开后需在 Moonlight 手动退出应用。");
         }
-        return "使用 15 秒重连版入口\n"+cmd;
+        return Summary("使用 15 秒重连版入口");
     }
 }

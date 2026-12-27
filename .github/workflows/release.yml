@@ -20,10 +20,28 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vs)) {
+            throw 'MSVC x64 tools were not found on this Windows runner.'
+          }
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          Write-Host 'Preparing the installer and upgrade inventory'
           ./scripts/release.ps1
+          Write-Host 'Preparing the isolated layout demo'
           ./scripts/layout-demo.ps1
+      - name: Require both versioned bundles before artifact upload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          foreach ($prefix in 'ScreenDeck','ScreenDeck-LayoutDemo') {
+            $archive = "artifacts/release/$prefix-$version-win-x64.zip"
+            foreach ($path in $archive,"$archive.sha256") {
+              if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
+                throw "Expected a nonempty release file at $path"
+              }
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ScreenDeck-win-x64

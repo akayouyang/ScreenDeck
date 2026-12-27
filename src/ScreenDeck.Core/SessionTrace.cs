@@ -28,6 +28,7 @@ public sealed record SessionTrace(Guid? Id,int? Clients,bool Restored,string[] E
         StreamRequest? request=null;
         bool restored=false;
         var events=new List<string>();
+        int firstIssue=-1;
         foreach(var line in lines){
             int level=line.IndexOf("] ",StringComparison.Ordinal);
             if(level<20 || !DateTime.TryParseExact(line[..19],"yyyy-MM-dd HH:mm:ss",
@@ -37,14 +38,23 @@ public sealed record SessionTrace(Guid? Id,int? Clients,bool Restored,string[] E
                 var parts=msg.Split(' ');
                 if(parts.Length!=4 || !Guid.TryParse(parts[1],out var token))continue;
                 if(token==id)continue;
-                id=token;clients=null;restored=false;request=null;events.Clear();
+                id=token;clients=null;restored=false;request=null;events.Clear();firstIssue=-1;
             }
             if(id==null || restored)continue;
             void Add(string label){
                 var text=$"{time:HH:mm:ss}     {label}";
                 if(events.LastOrDefault()!=text)events.Add(text);
             }
+            void Issue(string label){
+                Add(label);
+                if(firstIssue<0)firstIssue=events.Count-1;
+            }
             if(msg.StartsWith("SESSION "))Add(msg.Contains(" managed ")?"收到 Moonlight 入口请求":"本地显示会话开始");
+            else if(msg.StartsWith("PREP_FAILURE ",StringComparison.Ordinal)){
+                var fields=msg.Split(' ');
+                if(fields.Length==3 && Guid.TryParse(fields[1],out var who) && who==id &&
+                   LogAdvice.StartupIssue(fields[2]) is string reason)Issue(reason);
+            }
             else if(msg.StartsWith("STREAM_REQUEST ")){
                 var fields=msg.Split(' ');
                 if(fields.Length!=6 || !Guid.TryParse(fields[1],out var who) || who!=id ||
@@ -63,22 +73,39 @@ public sealed record SessionTrace(Guid? Id,int? Clients,bool Restored,string[] E
                 Add(count==0?"客户端已断开":$"客户端连接数 {count}");
             }
             else if(msg.StartsWith("RESTORED ") && msg.EndsWith("id="+id)){
+                if(msg.Contains("manual=True"))Add("手动恢复已完成");
                 Add("已核对原布局");restored=true;clients=null;
             }
-            else if(msg.StartsWith("Cannot determine disconnect")){clients=null;Add("无法确认客户端状态");}
-            else if(msg.StartsWith("EARLY-LOSS"))Add("虚拟屏提前消失，复核后重试");
-            else if(msg.StartsWith("PLACEMENT fallback"))Add("布局档案不可用，已回到默认位置");
+            else if(msg.StartsWith("Cannot determine disconnect")){clients=null;Issue("无法确认客户端状态");}
+            else if(msg.StartsWith("EARLY-LOSS"))Issue("虚拟屏提前消失，复核后重试");
+            else if(msg.StartsWith("PLACEMENT fallback"))Issue("布局档案不可用，已回到默认位置");
             else if(msg.StartsWith("SCALE verified"))Add("已核对虚拟屏缩放");
             else if(msg=="EXTENDED")Add("独立显示已就绪");
-            else if(msg.StartsWith("MODE id="+id+" "))Add(msg.Contains("applied=True")?"切换成功":"切换未生效");
+            else if(msg.StartsWith("MODE id="+id+" ")){
+                if(msg.Contains("applied=True"))Add("切换成功");
+                else Issue("切换未生效");
+            }
             else if(msg.StartsWith("MOVED virtual"))Add("已跟随虚拟屏移动");
             else if(msg.StartsWith("Sunshine Do ready "+id))Add("捕获目标检查通过");
             else if(msg.StartsWith("Last client disconnected") && msg.EndsWith(id.ToString()!))Add("重连等待已结束");
-            else if(msg.StartsWith("STOP worker="))Add("守护进程中止了工作进程");
-            else if(msg.Contains("No independent route accepted"))Add("Windows 拒绝扩展模式");
-            else if(msg.Contains("Sunshine capture target mismatch"))Add("捕获目标不符");
+            else if(msg=="SERVER_GONE "+id)Issue("原 Sunshine 进程已退出，正在结束本次会话");
+            else if(msg=="RESTORE_UNCONFIRMED "+id){
+                clients=null;
+                Issue("未确认恢复成功，请刷新总览核对待恢复记录");
+            }
+            else if(msg.StartsWith("STOP worker="))Issue(msg.Contains("timeout=True")?
+                "工作进程响应超时，守护进程已请求中止":"守护进程已请求中止工作进程");
+            else if(msg.StartsWith("EXIT ") && int.TryParse(msg.AsSpan(5),out int exit) && exit!=0)
+                Issue("工作进程异常退出");
+            else if(msg.Contains("No independent route accepted"))Issue("Windows 拒绝扩展模式");
+            else if(msg.Contains("Sunshine capture target mismatch"))Issue("捕获目标不符");
         }
-        if(events.Count>10)events=[events[0],"…",..events.TakeLast(8)];
+        if(events.Count>10){
+            // Reserve a slot for the earliest issue if the tail would hide it.
+            if(firstIssue>0 && firstIssue<events.Count-8)
+                events=[events[0],"首次异常  "+events[firstIssue],"…",..events.TakeLast(7)];
+            else events=[events[0],"…",..events.TakeLast(8)];
+        }
         return new(id,clients,restored,events.ToArray()){Request=request};
     }
 }

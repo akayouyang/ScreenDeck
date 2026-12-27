@@ -56,13 +56,25 @@ internal static class SunshineHook
             if (!journal.IsPending || LayoutJournal.Load(journal.Pending).Id!=owner || !Owns(owner))
                 throw new IOException("Lost startup ownership");
             var paths=MonitorPath.Active();
-            var virtualScreen=paths.Single(p=>p.Parsec);
-            if (paths.Count(p=>p.Source==virtualScreen.Source)!=1 ||
-                virtualScreen.Width!=mode.Width || virtualScreen.Height!=mode.Height ||
-                virtualScreen.Denominator==0 || virtualScreen.Numerator!=(long)mode.Hz*virtualScreen.Denominator ||
-                OutputIdentity.Predict(virtualScreen.Path)!=expected || config.Output()!=expected ||
-                ServerGone(server.Id) || !Resident.IsReady())
-                throw new IOException("Sunshine capture target mismatch");
+            IOException Mismatch(string reason)
+            {
+                // Preserve a stable reason before cleanup can append RESTORED.
+                Log.Warning("PREP_FAILURE {Owner} {Reason:l}",owner,reason);
+                return new IOException("Sunshine capture target mismatch: "+reason);
+            }
+            var virtualScreens=paths.Where(p=>p.Parsec).ToArray();
+            if(virtualScreens.Length!=1)throw Mismatch("count");
+            var virtualScreen=virtualScreens[0];
+            if(paths.Count(p=>string.Equals(p.Source,virtualScreen.Source,StringComparison.OrdinalIgnoreCase))!=1)
+                throw Mismatch("clone");
+            if(virtualScreen.Width!=mode.Width || virtualScreen.Height!=mode.Height)
+                throw Mismatch("size");
+            if(virtualScreen.Denominator==0 || virtualScreen.Numerator!=(long)mode.Hz*virtualScreen.Denominator)
+                throw Mismatch("rate");
+            if(OutputIdentity.Predict(virtualScreen.Path)!=expected)throw Mismatch("target");
+            if(config.Output()!=expected)throw Mismatch("config");
+            if(ServerGone(server.Id))throw Mismatch("server");
+            if(!Resident.IsReady())throw Mismatch("agent");
             Log.Information("STREAM_REQUEST {Owner} {Width} {Height} {Fps} {HostReadyMs}",
                 owner,client.Width,client.Height,client.Fps,timer.ElapsedMilliseconds);
             Log.Information("Sunshine Do ready {Transaction} on {Source}",owner,virtualScreen.Source);

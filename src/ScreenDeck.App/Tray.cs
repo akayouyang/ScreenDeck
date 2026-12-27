@@ -62,12 +62,33 @@ public partial class MainWindow
     Forms.NotifyIcon? tray;
     bool exiting;
 
+    DateTime? lastHostRead;
+    string TraySnapshot()
+    {
+        if(busy)return "正在更新或执行操作…";
+        if(state is not { } s || lastHostRead==null)return "状态未知，请打开管理界面刷新";
+        string label=s.Ready?(s.Managed?"自动串流":"手动显示"):
+            s.Allows("recover")?"待恢复，请打开总览核对":
+            s.Pending!=null?"会话切换中":s.Present>0?"虚拟屏归属待核对":"空闲";
+        var output=s.Screens.FirstOrDefault(p=>p.Parsec);
+        if(output!=null){
+            string hz=output.Denominator==0?"刷新率未知":$"{(double)output.Numerator/output.Denominator:0.###} Hz";
+            label+=$"  {output.Width}×{output.Height}  {hz}";
+        }
+        return $"上次读取 {lastHostRead:HH:mm:ss}  ·  {label}";
+    }
+
     void SetupTray()
     {
         HideOnClose.IsChecked=File.Exists(TrayChoice);
         try {Autostart.IsChecked=login.Enabled();}
         catch(Exception error){Autostart.IsEnabled=false; Autostart.ToolTip=error.Message;}
         var menu=new Forms.ContextMenuStrip();
+        var statusLine=menu.Items.Add("正在读取状态…");
+        statusLine.Enabled=false;
+        var recoveryLine=menu.Items.Add("最近恢复记录");
+        recoveryLine.Enabled=false;
+        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("打开 ScreenDeck",null,(_,_)=>RestoreWindow());
         var presets=new Forms.ToolStripMenuItem("串流预设");
         foreach(var choice in docks){
@@ -81,11 +102,20 @@ public partial class MainWindow
             });
         }
         menu.Opening+=(_,_)=>{
-            presets.Enabled=!busy && state!=null && choice.Valid;
+            statusLine.Text=TraySnapshot();
+            recoveryLine.Visible=lastHostRead!=null && trace.Id.HasValue;
+            recoveryLine.Text=trace.Restored?"最近会话日志已记录布局复核":"最近会话日志尚未记录布局复核";
+            bool idle=state is { Ready:false,Pending:null,Present:0 };
+            bool managed=state is { Ready:true,Managed:true,Pending:not null,Present:1 };
+            presets.Enabled=!busy && lastHostRead!=null && choice.Valid && (idle || managed);
+            presets.Text=lastHostRead==null?"请打开管理界面刷新预设":managed?"切换当前串流预设":"下次串流预设";
             for(int i=0;i<docks.Length;i++){
                 var item=(Forms.ToolStripMenuItem)presets.DropDownItems[i];
-                item.Checked=streamMode==docks[i];
-                item.ToolTipText="空闲时记住下次选择。串流中会立即切换，可能闪屏。";
+                var target=docks[i];
+                item.Checked=managed?IsCurrent(target):idle && choice.Valid && streamMode==target;
+                item.Enabled=managed?liveModes.Contains(target):idle && catalog.Known(target);
+                item.ToolTipText=!item.Enabled?"未确认此模式可用，请打开管理界面刷新。":
+                    managed?"立即切换并记住此选择，可能闪屏。":"仅记住下次选择，不创建虚拟屏。";
             }
         };
         menu.Items.Add(presets);

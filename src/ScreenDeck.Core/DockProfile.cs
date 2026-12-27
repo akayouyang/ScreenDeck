@@ -50,6 +50,23 @@ public sealed record DockProfile(
         return (px,py);
     }
 
+    // Editor geometry must work both on the desk and in Windows. Keep Desktop
+    // independent so existing sessions retain their original placement rules.
+    public (int X,int Y,double ContactMm,int ContactPixels) PreviewDesktop(uint width,uint height,DisplayProfile mode)
+    {
+        static double Overlap(double start,double length,double limit) =>
+            Math.Max(0,Math.Min(limit,start+length)-Math.Max(0,start));
+
+        var (px,py)=Desktop(width,height,mode);
+        var (tw,th)=VivoSize(mode);
+        var (x,y)=Place(WidthMm,HeightMm,tw,th);
+        double contact=Vertical?Overlap(y,th,HeightMm):Overlap(x,tw,WidthMm);
+        if(contact<=0)throw new InvalidDataException("实体屏边缘没有交集，请减小偏移。");
+        // Use rounded desktop coordinates, not a scaled physical length.
+        int pixels=(int)(Vertical?Overlap(py,mode.Height,height):Overlap(px,mode.Width,width));
+        return (px,py,contact,pixels);
+    }
+
     public static (double W,double H) VivoSize(DisplayProfile mode)
     {
         const double diagonal=12.95*25.4;
@@ -109,13 +126,39 @@ public sealed class DockStore(string root)
     public DockProfile? Load(string path,DisplayProfile mode)=>Read(FileFor(path,mode));
     public DockProfile? Previous(string path,DisplayProfile mode)=>Read(FileFor(path,mode)+".bak");
 
+    // Keep unknown schemas intact, even through the explicit repair path.
+    internal static void CheckPositionFields(JsonElement profile)
+    {
+        if(profile.ValueKind!=JsonValueKind.Object)return;
+        HashSet<string> seen=[];
+        foreach(var field in profile.EnumerateObject()){
+            if(!seen.Add(field.Name) || field.Name is not ("Edge" or "Anchor" or "OffsetMm" or "WidthMm" or "HeightMm"))
+                throw new InvalidDataException("位置字段重复或版本不兼容，原文件已保留。");
+        }
+    }
+    static void CheckSchema(JsonElement root)
+    {
+        if(root.ValueKind!=JsonValueKind.Object)return;
+        HashSet<string> seen=[];
+        foreach(var field in root.EnumerateObject()){
+            if(!seen.Add(field.Name) || field.Name is not ("Version" or "Profile"))
+                throw new InvalidDataException("布局字段重复或版本不兼容，原文件已保留。");
+            if(field.Name=="Profile")CheckPositionFields(field.Value);
+            if(field.Name=="Version" && (field.Value.ValueKind!=JsonValueKind.Number ||
+                !field.Value.TryGetInt32(out int version) || version!=1))
+                throw new InvalidDataException("未知版本，仅允许预览，未改动文件。");
+        }
+    }
+
     static DockProfile? Read(string file)
     {
         if(!File.Exists(file))return null;
         try{
             using var source=File.OpenRead(file);
             if(source.Length>8192)throw new InvalidDataException("布局档案过大。");
-            var data=JsonSerializer.Deserialize<Data>(source);
+            using var document=JsonDocument.Parse(source);
+            CheckSchema(document.RootElement);
+            var data=document.RootElement.Deserialize<Data>();
             if(data is not {Version:1,Profile:not null})throw new InvalidDataException("不支持此布局版本，原文件已保留。");
             return data.Profile.Check();
         }catch(JsonException ex){throw new InvalidDataException("布局档案损坏，原文件已保留。",ex);}
@@ -133,10 +176,7 @@ public sealed class DockStore(string root)
             // Never replace a newer-format profile from an older app.
             try{
                 using var document=JsonDocument.Parse(File.ReadAllBytes(file));
-                var element=document.RootElement;
-                if(element.ValueKind==JsonValueKind.Object && element.TryGetProperty("Version",out var version) &&
-                   (version.ValueKind!=JsonValueKind.Number || !version.TryGetInt32(out int n) || n!=1))
-                    throw new InvalidDataException("未知版本，仅允许预览，未改动文件。");
+                CheckSchema(document.RootElement);
             }catch(JsonException){ /* malformed JSON is eligible for explicit repair */ }
             Write(file,expected,file+".invalid-"+Guid.NewGuid().ToString("N"));
             return;

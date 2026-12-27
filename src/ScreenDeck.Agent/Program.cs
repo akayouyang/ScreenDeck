@@ -92,7 +92,15 @@ try
     {
         using var exclusive = new Mutex(false,@"Local\ScreenDeck.Vdd",out bool owned);
         if (!owned) throw new IOException("Agent running");
-        bool applied = await new Recovery(new DisplayConfig(),journal,()=>Driver.Present).Restore(Guid.Parse(transaction),true);
+        var owner=Guid.Parse(transaction);
+        bool applied;
+        try{
+            applied=await new Recovery(new DisplayConfig(),journal,()=>Driver.Present).Restore(owner,true);
+        }catch{
+            Log.Warning("RESTORE_UNCONFIRMED {Owner}",owner);
+            throw;
+        }
+        Log.Information("RESTORED manual=True applied={Applied} id={Owner}",applied,owner);
         Console.WriteLine($"RESTORED applied={applied}");
         return 0;
     }

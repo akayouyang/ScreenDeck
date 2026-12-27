@@ -4,7 +4,15 @@ public enum SizeGoal { Span,Reading }
 public sealed record SizeEstimate(DisplayProfile Mode,double PixelRatio,double? LogicalRatio,
     int? Scale,bool WindowsListed)
 {
-    public double Error(SizeGoal goal)=>Math.Abs((goal==SizeGoal.Span?PixelRatio:LogicalRatio??double.PositiveInfinity)-1);
+    public double? WidthRatio {get;init;}
+    public double? HeightRatio {get;init;}
+    public double Error(SizeGoal goal)
+    {
+        if(goal==SizeGoal.Reading && !LogicalRatio.HasValue)return double.PositiveInfinity;
+        double factor=goal==SizeGoal.Span?1:LogicalRatio.GetValueOrDefault()/PixelRatio;
+        return Math.Max(Math.Abs((WidthRatio??PixelRatio)*factor-1),
+                        Math.Abs((HeightRatio??PixelRatio)*factor-1));
+    }
 }
 
 public static class ModeAdvisor
@@ -21,7 +29,7 @@ public static class ModeAdvisor
         // A ratio of 1 means a fixed-size raster spans the same physical distance.
         double ratio=Math.Sqrt(x*y);
         int? scale=tablet.IsHd?200:tablet==DisplayProfile.Seamless?125:null;
-        return new(tablet,ratio,hostPercent>0 && scale.HasValue?ratio*scale.Value/hostPercent.Value:null,scale,windows);
+        return new(tablet,ratio,hostPercent>0 && scale.HasValue?ratio*scale.Value/hostPercent.Value:null,scale,windows){WidthRatio=x,HeightRatio=y};
     }
 
     public static SizeEstimate? Best(SizeGoal goal,uint width,uint height,int? hostPercent,DockProfile panel,

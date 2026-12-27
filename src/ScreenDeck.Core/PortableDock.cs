@@ -32,6 +32,13 @@ public sealed record PortableDock(
         try{
             using var doc=JsonDocument.Parse(buffer,new JsonDocumentOptions{MaxDepth=4});
             CheckObject(doc.RootElement);
+            if(doc.RootElement.TryGetProperty("Position",out var position)){
+                DockStore.CheckPositionFields(position);
+                if(position.ValueKind==JsonValueKind.Object){
+                    CheckName<DockEdge>(position,"Edge");
+                    CheckName<EdgeAnchor>(position,"Anchor");
+                }
+            }
             var item=doc.RootElement.Deserialize<PortableDock>(Options);
             if(item is not {Version:1,Tablet:Device,Position:not null,Mode:not null})
                 throw new InvalidDataException("此布局的版本或设备不受支持。");
@@ -44,6 +51,13 @@ public sealed record PortableDock(
         }
     }
 
+    static void CheckName<T>(JsonElement element,string name) where T:struct,Enum
+    {
+        if(!element.TryGetProperty(name,out var value) || value.ValueKind!=JsonValueKind.String ||
+            !Enum.GetNames<T>().Contains(value.GetString(),StringComparer.Ordinal))
+            throw new InvalidDataException("贴靠或对齐方式无效，请重新导出布局。");
+    }
+
     static void CheckObject(JsonElement obj)
     {
         if(obj.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("需要布局对象。");
@@ -51,6 +65,35 @@ public sealed record PortableDock(
         foreach(var field in obj.EnumerateObject()){
             if(!seen.Add(field.Name))throw new InvalidDataException("布局包含重复字段。");
             if(field.Value.ValueKind==JsonValueKind.Object)CheckObject(field.Value);
+        }
+    }
+
+    // Publish only a completed file. Never remove a temporary file we did
+    // not create, even when CreateNew loses a race.
+    public static void ExportNew(string file,DisplayProfile preset,DockProfile position)
+    {
+        var target=Path.GetFullPath(file);
+        if(!string.Equals(Path.GetExtension(target),".sd-layout",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请使用 .sd-layout 扩展名。");
+        var bytes=Encode(preset,position);
+        var temp=Path.Combine(Path.GetDirectoryName(target)!, $"ScreenDeck-{Guid.NewGuid():N}.tmp");
+        bool created=false;
+        try{
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                created=true;
+                output.Write(bytes);
+                output.Flush(true);
+            }
+            File.Move(temp,target,overwrite:false);
+            created=false;
+        }catch(IOException ex) when(File.Exists(target)){
+            throw new IOException("文件已存在，请换一个文件名以保留旧布局。",ex);
+        }finally{
+            if(created){
+                try{File.Delete(temp);}
+                catch(IOException){}
+                catch(UnauthorizedAccessException){}
+            }
         }
     }
 

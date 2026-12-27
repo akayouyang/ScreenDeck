@@ -12,6 +12,15 @@ internal sealed class ReferenceCard(DockProfile profile,uint screenWidth,uint sc
     static SolidColorBrush ColorBrush(byte r,byte g,byte b)=>new(Color.FromRgb(r,g,b));
     static readonly Brush paper=ColorBrush(13,25,39),muted=ColorBrush(164,193,218),
         mint=ColorBrush(102,230,197),blue=ColorBrush(124,189,255),ink=ColorBrush(241,247,255);
+    public void Update(DockProfile next,uint width,uint height)
+    {
+        if(profile==next && screenWidth==width && screenHeight==height)return;
+        profile=next;
+        screenWidth=width;
+        screenHeight=height;
+        InvalidateVisual();
+    }
+
     protected override void OnDpiChanged(DpiScale oldDpi,DpiScale newDpi){
         base.OnDpiChanged(oldDpi,newDpi);
         InvalidateVisual();
@@ -49,7 +58,7 @@ internal sealed class ReferenceCard(DockProfile profile,uint screenWidth,uint sc
             Line(0,-73,side*end,-73,brush,2);
             for(int i=0;i<=length;i++){
                 double t=side*i*unit;
-                if(i%5!=0 && unit<2)continue;
+                if(i!=length && i%5!=0 && unit<2)continue;
                 double tick=i==length || i%10==0?18:i%5==0?12:6;
                 Line(t,-73,t,-73-tick,brush);
             }
@@ -70,7 +79,7 @@ public partial class MainWindow
     Window? rulerWindow;
     void OpenRuler(object sender,RoutedEventArgs e)
     {
-        if(hostPanel==null)return;
+        if(hostPanel==null || PendingDimensions())return;
         rulerWindow?.Close();
         var card=new ReferenceCard(draft,hostPanel.Width,hostPanel.Height);
         var window=new Window{

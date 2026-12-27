@@ -58,6 +58,50 @@ public partial class MainWindow
         ModeStatus();
     }
 
+    Guid? switchOwner;
+    async Task<bool> RequestMode(State before,DisplayProfile target)
+    {
+        if(before.Pending is not Guid id || !before.Ready || before.Present!=1)
+            throw new IOException("未找到可切换的独立会话。");
+        var prior=before.Screens.Single(p=>p.Parsec);
+        switchOwner=id;
+        SwitchOutcome.Visibility=Visibility.Visible;
+        SwitchOutcome.Text=$"切换中    {prior.Width}×{prior.Height} → {target}";
+        Notice.Text=SwitchOutcome.Text;
+        bool accepted=false;
+        string? error=null;
+        try{accepted=await ModePipe.Request(id,target);}
+        catch(Exception ex) when(ex is IOException or OperationCanceledException or TimeoutException or UnauthorizedAccessException){
+            error=ex is TimeoutException or OperationCanceledException?"响应超时":"未收到有效回复";
+        }
+        SwitchOutcome.Text="正在重新读取实际输出…";
+        await UpdateState();
+        if(state is not {Ready:true,Present:1} current || current.Pending!=id || current.Managed!=before.Managed){
+            SwitchOutcome.Visibility=Visibility.Collapsed;
+            Notice.Text="会话已变化，无法归属切换结果，请核对当前屏幕。";
+            return false;
+        }
+        var actual=current.Screens.Single(p=>p.Parsec);
+        bool sameDevice=string.Equals(prior.Path,actual.Path,StringComparison.OrdinalIgnoreCase);
+        var oldScale=before.Scales.GetValueOrDefault(prior.Path);
+        var newScale=current.Scales.GetValueOrDefault(actual.Path);
+        int? goal=!current.Managed?null:target.IsHd?200:target==DisplayProfile.Seamless?125:null;
+        bool scaleConflict=goal.HasValue && newScale.HasValue && goal!=newScale;
+        bool wrongOutput=current.Managed && current.CaptureMatches==false;
+        bool success=accepted && sameDevice && IsCurrent(target) && !scaleConflict && !wrongOutput;
+        bool unchanged=prior==actual && oldScale.HasValue && oldScale==newScale;
+        string outcome=success?"输出模式已核对":!sameDevice?"虚拟屏已变化":
+            wrongOutput?"捕获目标不符，未保存新预设":
+            accepted && IsCurrent(target) && scaleConflict?$"目标缩放 {goal}% 未生效，未保存新预设":
+            unchanged?"当前仍为切换前的输出及缩放":"未确认切换成功，请检查诊断记录";
+        string hz=actual.Denominator>0?$"{(double)actual.Numerator/actual.Denominator:0.###} Hz":"刷新率未知";
+        string scale=newScale.HasValue?$"{newScale}%":"缩放未知";
+        SwitchOutcome.Text=$"上次请求 {target}    ·    读取到 {actual.Width}×{actual.Height} {hz} {scale}    ·    "+
+            (error==null?"":error+"，")+outcome;
+        Notice.Text=SwitchOutcome.Text;
+        return success;
+    }
+
     void ModeStatus()
     {
         if(editing)return;
@@ -75,8 +119,8 @@ public partial class MainWindow
         SelectedMode.Text=(active!=null?$"当前输出    {active.Width} × {active.Height}   ·   "+(active.Denominator==0?"未知":$"{(double)active.Numerator/active.Denominator:0.##} Hz")+
             (state!.Scales.GetValueOrDefault(active.Path) is int dpi?$"   ·   {dpi}%":"   ·   缩放未知"):
             "手动模式    "+(value==null?"请检查显示器设置":$"{SizeOf(value)}   ·   {value.Hz} Hz"))+
-            $"\n串流预设    {streamMode.TabletLabel}   ·   {SizeOf(streamMode)}   ·   {streamMode.Hz} Hz";
-        if(!choice.Valid)SelectedMode.Text=choice.Warning;
+            (choice.Valid?$"\n下次串流    {streamMode.TabletLabel}   ·   {SizeOf(streamMode)}   ·   {streamMode.Hz} Hz":
+                "\n下次串流    "+choice.Warning);
         uint width=active?.Width??streamMode.Width,height=active?.Height??streamMode.Height;
         UpdateTabletButtons();
         DeviceBadge.Text=width>height?"横屏":width==height?"方形":"竖屏";
@@ -150,15 +194,33 @@ public partial class MainWindow
             foreach(var p in ps)p.Dispose();
             if(ps.Length>0)throw new IOException("检测到其他 Parsec 进程，已取消。");
         }
+        await ConfirmSunshineIdle();
+    }
+
+    static async Task ConfirmSunshineIdle()
+    {
         var processes=Process.GetProcessesByName("sunshine");
         foreach(var p in processes)p.Dispose();
         if(processes.Length==0)return;
         var config=SunshineFiles.Detect();
         var match=Regex.Match(await File.ReadAllTextAsync(config.Config),@"(?m)^\s*port\s*=\s*(\d+)");
-        int port=match.Success?int.Parse(match.Groups[1].Value):47989;
+        int port=47989;
+        if(match.Success && (!int.TryParse(match.Groups[1].Value,out port) || port is <1 or >65535))
+            throw new IOException("Sunshine 端口无效，请核对配置中的 port。");
         using var client=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false})
             {Timeout=TimeSpan.FromSeconds(3)};
-        var status=XDocument.Parse(await client.GetStringAsync($"http://127.0.0.1:{port}/serverinfo")).Root;
+        XElement? status;
+        try{
+            status=XDocument.Parse(await client.GetStringAsync($"http://127.0.0.1:{port}/serverinfo")).Root;
+        }catch(OperationCanceledException error){
+            throw new IOException("Sunshine 状态读取超时，无法确认空闲。请等待服务就绪后再试。",error);
+        }catch(HttpRequestException error){
+            throw new IOException($"无法通过本机端口 {port} 核对 Sunshine。请检查服务和端口设置。",error);
+        }catch(System.Xml.XmlException error){
+            throw new IOException("无法识别 Sunshine 状态响应，未确认服务空闲。",error);
+        }
+        if(status?.Element("currentgame")==null || status.Element("state")==null)
+            throw new IOException("Sunshine 响应缺少会话状态，已停止操作。");
         if(status?.Element("currentgame")?.Value!="0" || status.Element("state")?.Value!="SUNSHINE_SERVER_FREE")
             throw new IOException("Sunshine 存在活动或暂停的会话，请先退出串流。");
     }

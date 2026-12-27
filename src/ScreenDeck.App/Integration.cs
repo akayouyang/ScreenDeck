@@ -46,8 +46,11 @@ public partial class MainWindow
         InvalidatePlan();
         var stage=Path.Combine(BackupRoot,"preview-"+Guid.NewGuid().ToString("N"));
         var args=new List<string>{"sun-plan",action,stage};
-        if(action=="rollback")
-            args.Add((string)((ComboBoxItem)Backups.SelectedItem).Tag);
+        if(action=="rollback"){
+            if(Backups.SelectedItem is not ComboBoxItem {Tag:string selected})
+                throw new IOException("请选择与当前 Sunshine 配置匹配的备份。");
+            args.Add(selected);
+        }
         var change=JsonSerializer.Deserialize<CatalogChange>(await Backend.Run(args.ToArray()))!;
         if(change.Operation!=action) throw new IOException("操作与计划不符。");
         var candidate=new CatalogPreview(stage,change);
@@ -72,6 +75,7 @@ public partial class MainWindow
         InvalidatePlan();
         var current=await Task.Run(Backend.Read);
         if(!current.Allows("backup") || !current.Server) throw new IOException("请先结束显示器会话并确认 Sunshine 正在运行。");
+        await ConfirmSunshineIdle();
         await Task.Run(()=>plan.Validate(SunshineFiles.Detect(),AgentPath));
         await RunHelper(plan.DirectoryPath,change.Before,change.After,change.Configuration,false);
     });
@@ -87,17 +91,31 @@ public partial class MainWindow
             info.ArgumentList.Add(value);
         if(adapter)info.ArgumentList.Add("-Adapter");
         Notice.Text="正在等待管理员确认并检查 Sunshine 启动状态…";
-        using var process=Process.Start(info) ?? throw new IOException("无法启动配置助手。");
-        await process.WaitForExitAsync();
-        await UpdateState();
-        Notice.Text=process.ExitCode switch
+        Process StartHelper()=>Process.Start(info) ?? throw new IOException("无法启动配置助手。");
+        int exitCode;
+        try{
+            using var process=StartHelper();
+            await process.WaitForExitAsync();
+            exitCode=process.ExitCode;
+        }catch(System.ComponentModel.Win32Exception ex) when(ex.NativeErrorCode==1223){
+            Notice.Text="已取消管理员授权，未启动配置助手。备份已保留。";
+            Notice.ToolTip=stage;
+            return;
+        }
+        string result=exitCode switch
         {
             0=>"配置已更新，Sunshine 启动检查通过。",
             20=>"预检或写入失败。请检查活动会话、文件权限及备份。",
             21=>"启动检查失败，已回滚并重新启动。",
             22=>"无法确认回滚，请停止操作并核对备份。"+stage,
             23=>"发现外部变更，已停止覆盖。请检查配置。",
-            _=>"未确认操作结果，返回码 "+process.ExitCode
+            _=>"未确认操作结果，返回码 "+exitCode
         };
+        try{await UpdateState();}
+        catch(Exception error){
+            throw new IOException(result+" 管理界面未能刷新，请勿重复应用。备份目录 "+stage, error);
+        }
+        Notice.Text=result;
+        Notice.ToolTip=$"配置助手返回 {exitCode}，备份目录 {stage}";
     }
 }

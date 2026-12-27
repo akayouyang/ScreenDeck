@@ -107,8 +107,21 @@
        </StackPanel></Border>
       </UniformGrid>
       <Border Style="{StaticResource panel}" Padding="20,16,20,10" Margin="0"><StackPanel><TextBlock Style="{StaticResource title}">主机状态</TextBlock>
+       <TextBlock x:Name="SwitchOutcome" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#9CD5FF" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
        <TextBlock x:Name="SessionHint" Margin="0,8,0,0" Foreground="#87DCCF" TextWrapping="Wrap"/>
        <TextBlock x:Name="Summary" Style="{StaticResource sub}"/>
+       <Expander x:Name="GettingStarted" Header="首次使用与连接前检查" Foreground="#CDDBED" Margin="0,0,0,12">
+        <StackPanel>
+         <TextBlock x:Name="FirstStep" Style="{StaticResource sub}" Foreground="#97E8D8" Text="可先体验布局，再准备串流环境。"/>
+         <WrapPanel>
+          <Button Click="OpenLayoutPractice">体验布局（无需驱动）</Button>
+          <Button Click="OpenDisplays">核对显示模式</Button>
+          <Button Click="OpenIntegrationGuide">查看 Sunshine 集成</Button>
+         </WrapPanel>
+         <TextBlock Style="{StaticResource sub}" Text="体验窗口使用模拟屏幕，记忆只保留到关闭。需要带走位置时请导出布局文件。正式连接前，先核对虚拟显示驱动、目标模式和 Sunshine 入口。"/>
+         <TextBlock x:Name="ReadinessList" Style="{StaticResource sub}" Text="请刷新主机状态。"/>
+        </StackPanel>
+       </Expander>
        <WrapPanel><Button x:Name="Backup" Click="Command" Tag="backup">备份当前布局</Button><Button x:Name="Recover" Click="Command" Tag="recover">恢复待处理布局</Button><Button Click="Diagnose">一键诊断</Button></WrapPanel>
       </StackPanel></Border>
      </StackPanel>

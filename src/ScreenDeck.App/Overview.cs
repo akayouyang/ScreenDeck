@@ -10,13 +10,44 @@ namespace ScreenDeck.App;
 
 public partial class MainWindow
 {
-    static string Guidance(State s)=>s.Managed?"从 Moonlight 退出应用可结束串流。":
+    static string Guidance(State s)=>s is {Ready:true,Managed:true} && s.CaptureMatches!=true?s.CaptureNote:
+        s.Managed?"从 Moonlight 退出应用可结束串流。":
         s.Ready?"手动屏可配合 Desktop 使用。切换到 ScreenDeck 入口前，请退出 Desktop，再释放虚拟屏。":
         s.Allows("recover")?"请先确认没有活动会话，再恢复待处理布局。":
         s.Present>0?"已检测到其他虚拟屏，请检查占用情况。":
         s.Driver!="就绪"?"请在诊断中心核对 Parsec 虚拟显示驱动。":
         !s.Server || s.Integration!="已安装"?"手动模式可用，串流前请检查 Sunshine 集成。":
         "使用 Moonlight 的 ScreenDeck 入口时会自动创建虚拟屏，无需手动创建。";
+
+    MainWindow? practice;
+    bool introduced;
+    void OpenLayoutPractice(object sender,RoutedEventArgs e)
+    {
+        if(OfflinePreview || busy)return;
+        if(practice!=null){
+            if(practice.WindowState==WindowState.Minimized)practice.WindowState=WindowState.Normal;
+            practice.Activate();
+            return;
+        }
+        var window=new MainWindow{Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        window.ConfigureDemo();
+        window.Closed+=(_,_)=>practice=null;
+        window.Show();
+        practice=window;
+    }
+
+    void OpenIntegrationGuide(object sender,RoutedEventArgs e)=>Nav.SelectedIndex=2;
+
+    void UpdateFirstStep(State s)
+    {
+        var check=CheckConnection(s);
+        FirstStep.Text=choice.Warning??(s.Ready && s.Managed?ConnectionAdvice(s):check.Advice);
+        if(!introduced){
+            introduced=true;
+            GettingStarted.IsExpanded=!choice.Valid || check.Code() is
+                HealthCode.Driver or HealthCode.Server or HealthCode.Entry or HealthCode.Mode;
+        }
+    }
 
     void UpdateOverview(State s)
     {
@@ -26,6 +57,11 @@ public partial class MainWindow
             s.Pending.HasValue?"布局待核对":s.Present>0?"检测到其他虚拟屏":
             s.Driver!="就绪"?"驱动待检查":s.Server && s.Integration=="已安装"?"等待连接":"手动模式可用";
         HealthDot.Fill=s.Ready || s.Allows("start")?good:warn;
+        if(s.Ready && s.Managed && s.CaptureMatches!=true){
+            Hero.Text=s.CaptureMatches==false?"捕获目标不符":"捕获目标待核对";
+            Hero.ToolTip=s.CaptureNote;
+            HealthDot.Fill=warn;
+        }
         DriverValue.Text=s.Driver;
         DriverValue.Foreground=s.Driver is "就绪" or "使用中"?good:warn;
         ServerValue.Text=s.Server?"运行中":"未运行";
@@ -43,7 +79,9 @@ public partial class MainWindow
         Dispatcher.InvokeAsync(async ()=>{
             int epoch=++displayEpoch;
             await Task.Delay(2400);
-            if(epoch!=displayEpoch || !IsLoaded || busy)return;
+            while(epoch==displayEpoch && IsLoaded && busy)await Task.Delay(400);
+            if(epoch!=displayEpoch || !IsLoaded)return;
+            lastHostRead=null;
             if(IsVisible && WindowState!=WindowState.Minimized && Nav.SelectedIndex is 0 or 4 or 5)
                 await Perform(UpdateState);
             else Notice.Text="显示布局已变化，请刷新状态。";

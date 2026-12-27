@@ -8,6 +8,39 @@ namespace ScreenDeck.App;
 public partial class MainWindow
 {
     readonly LayoutJournal wakeJournal=new(Path.Combine(Backend.Root,"layouts"));
+    // Read-only comparison for the manual recovery dialog. Keep paths local.
+    (Snapshot Saved,Layout Live,string Text) ReviewPending(Guid owner)
+    {
+        var saved=LayoutJournal.Load(wakeJournal.Pending);
+        if(saved.Id!=owner)throw new IOException("待恢复记录已变化，请刷新后重新核对。");
+        var live=new DisplayConfig().Read();
+        if(!LayoutPlanner.SameInventory(saved.Baseline,live))
+            throw new IOException("连接的屏幕与备份不同。请接回原屏幕并断开新增屏幕，保留待恢复记录。");
+        LayoutPlanner.CheckBaseline(live);
+        static string Detail(Layout layout,string path)
+        {
+            var output=layout.Active.SingleOrDefault(p=>string.Equals(path,p.Path,StringComparison.OrdinalIgnoreCase));
+            if(output==null)return "未启用";
+            var m=layout.Desktop(output);
+            var target=output.Route.Target;
+            string rate=target.HzD==0?"刷新率未知":$"{(double)target.HzN/target.HzD:0.###} Hz";
+            return $"{m.A}×{m.B} ({m.X},{m.Y}) {rate}";
+        }
+        var rows=new List<string>{$"备份时间 {saved.Created.ToLocalTime():yyyy-MM-dd HH:mm:ss}"};
+        var paths=saved.Baseline.Active.Concat(live.Active).Select(p=>p.Path)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        for(int i=0;i<Math.Min(paths.Length,6);i++){
+            var now=Detail(live,paths[i]);
+            var then=Detail(saved.Baseline,paths[i]);
+            rows.Add($"屏幕 {i+1}   "+(now==then?now:$"{now} → {then}"));
+        }
+        if(paths.Length>6)rows.Add($"另有 {paths.Length-6} 个输出未展开。");
+        rows.Add(LayoutPlanner.Matches(saved.Baseline,live)
+            ?"当前布局与备份一致。Agent 将再次核对，若仍一致只结束事务。"
+            :"将请求恢复原布局。箭头由当前指向备份，旋转、缩放或复制关系也可能不同。");
+        return (saved,live,string.Join("\n",rows));
+    }
+
     Guid? suspended;
     int powerEpoch;
 
@@ -35,6 +68,7 @@ public partial class MainWindow
             while(IsLoaded && busy && epoch==powerEpoch)await Task.Delay(500);
             if(!IsLoaded || epoch!=powerEpoch)return;
             await Perform(async ()=>{
+                WakeStatus.ToolTip=null;
                 WakeStatus.Text="正在核对唤醒后的布局…";
                 WakeResult result=WakeResult.Review;
                 try
@@ -61,9 +95,19 @@ public partial class MainWindow
                     }
                 }
                 catch(Exception ex){result=WakeResult.Review; WakeStatus.ToolTip=ex.Message;}
-                await UpdateState();
-                if(state?.Pending==null && result!=WakeResult.Settled)result=WakeResult.Idle;
-                else if(state?.Pending!=null && !state.Ready)result=WakeResult.Review;
+                if(epoch!=powerEpoch)return;
+                try{await UpdateState();}
+                catch{
+                    if(epoch==powerEpoch)ReportWake(WakeResult.Review);
+                    throw;
+                }
+                if(epoch!=powerEpoch)return;
+                if(state==null)result=WakeResult.Review;
+                else if(state.Pending is Guid active){
+                    result=before!=active?WakeResult.DifferentSession:
+                           state.Ready?WakeResult.Active:WakeResult.Review;
+                }else if(state.Present!=0 || wakeJournal.IsPending)result=WakeResult.Review;
+                else if(result!=WakeResult.Settled)result=WakeResult.Idle;
                 ReportWake(result);
                 Notice.Text=WakeStatus.Text;
                 if(result==WakeResult.Review)
@@ -79,7 +123,7 @@ public partial class MainWindow
             WakeResult.Settled=>"已复核原布局，遗留事务已结束。未改动显示设置。",
             WakeResult.Active=>"守护进程仍在运行，保留当前会话。",
             WakeResult.DifferentSession=>"当前会话已变化，保留现有记录。",
-            _=>"唤醒后需要核对显示器，请在总览查看待恢复记录。"
+            _=>"唤醒后未确认布局，请刷新总览并核对虚拟屏和待恢复记录。"
         };
     }
 

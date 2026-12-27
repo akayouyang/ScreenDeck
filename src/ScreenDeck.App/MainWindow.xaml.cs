@@ -15,16 +15,21 @@ public partial class MainWindow : Window
 {
     State? state;
     SessionTrace trace=SessionTrace.Empty;
-    bool loadingTrace;
+    Task<SessionTrace>? readingTrace;
 
     async Task RefreshTrace()
     {
-        if(loadingTrace || OfflinePreview)return;
-        loadingTrace=true;
+        if(OfflinePreview || state==null)return;
+        var snapshot=state;
+        var work=readingTrace??=Task.Run(Backend.Recent);
         try{
-            trace=await Task.Run(Backend.Recent);
+            var recent=await work;
+            if(!ReferenceEquals(snapshot,state))return;
+            trace=recent;
             ShowTrace();
-        }finally{loadingTrace=false;}
+        }finally{
+            if(ReferenceEquals(readingTrace,work))readingTrace=null;
+        }
     }
     void ShowTrace(){
         Timeline.Text=trace.Summary;
@@ -70,6 +75,7 @@ public partial class MainWindow : Window
     {
         if(busy)return;
         busy=true;
+        Notice.ToolTip=null;
         Activity.Visibility=Visibility.Visible;
         Notice.Foreground=Brushes.LightSkyBlue;
         IsEnabled=false;
@@ -89,9 +95,26 @@ public partial class MainWindow : Window
     async Task UpdateState()
     {
         State current;
+        if(previewReport!=null){
+            previewReport=null;
+            Logs.Clear();
+            LogHint.Text="状态正在刷新，请重新预览报告。";
+        }
+        lastHostRead=null;
+        ReadinessList.Text="尚未获得完整状态，请稍后刷新。";
         try{current=await Task.Run(Backend.Read);}
         catch{
             state=null;
+            switchOwner=null;
+            SwitchOutcome.Visibility=Visibility.Collapsed;
+            trace=SessionTrace.Empty;
+            readingTrace=null;
+            GpuApply.IsEnabled=false;
+            routed=null;
+            CaptureDock.IsEnabled=false;
+            HealthDot.Fill=Brushes.LightSalmon;
+            FirstStep.Text="暂时无法读取主机状态。可以先体验布局，待核对安装目录后刷新。";
+            GettingStarted.IsExpanded=true;
             Hero.Text="主机状态待核对";
             Hero.ToolTip="无法获取一致的显示状态，请稍后刷新。";
             Summary.Text="状态读取失败，已暂停会话操作。";
@@ -101,13 +124,16 @@ public partial class MainWindow : Window
             InvalidatePlan();
             SessionHint.Text=DriverValue.Text=ServerValue.Text=LayoutValue.Text="未知";
             DockPage.IsEnabled=RepairStream.IsEnabled=SeamButton.IsEnabled=RotateTablet.IsEnabled=Density.IsEnabled=false;
-            previewReport=null;
             throw;
         }
         Hero.ToolTip=null;
         choice=streamStore.Inspect();
         streamMode=choice.Mode;
         state=current;
+        if(!current.Ready || current.Pending!=switchOwner){
+            switchOwner=null;
+            SwitchOutcome.Visibility=Visibility.Collapsed;
+        }
         UpdateDockPanel();
         UpdateOverview(current);
         await RefreshTrace();
@@ -115,21 +141,24 @@ public partial class MainWindow : Window
         Sun.Text=$"Sunshine    {(current.Server?"运行中":"未运行")}     ·     入口{current.Integration}\n{current.Config}";
         Automation.Text=$"入口{current.Integration}   ·   {(current.Managed?"Sunshine 正在管理虚拟屏":current.Ready?"手动会话运行中":"未检测到托管会话")}";
         await LoadInventory(current);
+        lastHostRead=DateTime.Now;
+        ReadinessList.Text=Readiness(current);
+        UpdateFirstStep(current);
         await ReadGraphics(current);
-        if(previewReport!=null){
-            previewReport=null;
-            Logs.Clear();
-            LogHint.Text="状态已更新，点击预览报告查看当前快照。";
-        }
         Stop.IsEnabled=current.Allows("stop");
         Backup.IsEnabled=current.Allows("backup");
         Recover.IsEnabled=current.Allows("recover");
-        Diagnosis.Text=(choice.Warning??CheckConnection(current).Advice)+"\n"+current.Summary+"\n"+(current.Managed?"退出串流请使用 Moonlight。":
-            current.Allows("recover")?"存在待恢复记录，请先确认没有活动会话。":"可导出状态摘要，报告不含原始日志和设备路径。");
+        DescribeConnection(current);
         await ListBackups();
         Draw();
         Notice.ToolTip=null;
         Notice.Text=$"更新于 {DateTime.Now:HH:mm:ss}    ·    {choice.Warning??Guidance(current)}";
+    }
+
+    void DescribeConnection(State current)
+    {
+        Diagnosis.Text=ConnectionAdvice(current)+"\n"+current.Summary+"\n"+(current.Managed?"退出串流请使用 Moonlight。":
+            current.Allows("recover")?"存在待恢复记录，请先确认没有活动会话。":"可导出状态摘要，报告不含原始日志和设备路径。");
     }
 
     void Draw()
@@ -192,11 +221,12 @@ public partial class MainWindow : Window
             _=>throw new InvalidOperationException()};
         if(op!="backup")
         {
+            var review=op=="recover"?await Task.Run(()=>ReviewPending(s.Pending!.Value)):default;
             var plan=op switch{
                 "start"=>$"备份当前布局，临时创建 {selected} 独立虚拟屏。保持原主屏。",
                 "switch"=>$"将当前手动虚拟屏切换至 {selected}，保持原主屏。校验失败时尝试恢复旧模式，无法确认时结束手动会话并恢复原布局。",
                 "stop"=>"结束手动会话，释放虚拟屏并复核原布局。",
-                _=>"按待恢复事务核对显示器，必要时回放原布局。"};
+                _=>review.Text};
             if(op=="start" && catalog.MissingTabletMode(selected))
                 plan+="\n尚未确认驱动支持这一模式，Windows 可能拒绝创建。此操作不会添加驱动预设。";
             if(MessageBox.Show(this,plan+"\n可能闪屏或移动窗口。请确认无活动串流。是否继续？","确认显示器操作",
@@ -204,6 +234,13 @@ public partial class MainWindow : Window
             {Notice.Text="已取消，未更改显示布局。";return;}
             await UpdateState();
             if(op is "start" or "switch")await ConfirmIdle();
+            if(op=="recover"){
+                var again=await Task.Run(()=>ReviewPending(s.Pending!.Value));
+                if(review.Saved.Created!=again.Saved.Created ||
+                   !ScreenDeck.Display.LayoutPlanner.Matches(review.Saved.Baseline,again.Saved.Baseline) ||
+                   !ScreenDeck.Display.LayoutPlanner.Matches(review.Live,again.Live))
+                    throw new IOException("确认期间备份或显示布局已变化。已取消恢复，请重新核对。");
+            }
             if(!state!.Allows(op) || state.Pending!=s.Pending || !state.Screens.SequenceEqual(s.Screens))
                 throw new IOException("确认期间会话或显示布局已变化，已取消操作。");
         }
@@ -214,11 +251,7 @@ public partial class MainWindow : Window
             if(op=="switch")
             {
                 if(!liveModes.Contains(selected!) || Selection!=selected)throw new IOException("可用模式已变化。");
-                var applied=await ModePipe.Request(s.Pending!.Value,selected!);
-                await UpdateState();
-                Notice.Text=applied && state?.Pending==s.Pending && IsCurrent(selected!)
-                    ? $"已切换至 {selected}，虚拟屏会话保持不变。"
-                    : "未确认切换成功，请核对当前模式和 Agent 日志。";
+                await RequestMode(s,selected!);
                 return;
             }
             result=await Backend.Run(args);
@@ -234,7 +267,22 @@ public partial class MainWindow : Window
         previewReport=null;
         Logs.Text="";
         LogHint.Text="";
-        Logs.Text=await Task.Run(()=>Backend.Tail(sun));
+        string source=sun?"Sunshine":"Agent";
+        try{
+            Logs.Text=await Task.Run(()=>Backend.Tail(sun));
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
+            LogHint.Text=ex switch{
+                FileNotFoundException or DirectoryNotFoundException=>$"没有找到 {source} 日志。请核对日志目录或等待首次写入。",
+                UnauthorizedAccessException=>$"当前账户无法读取 {source} 日志。请核对目录权限。",
+                _=>$"{source} 日志可能已轮换或正被占用，请稍后重新打开。"
+            };
+            Notice.Text=LogHint.Text;
+            return;
+        }
+        if(string.IsNullOrWhiteSpace(Logs.Text)){
+            Notice.Text=LogHint.Text=$"{source} 日志末尾 64 KB 中暂无可显示的记录。";
+            return;
+        }
         LogHint.Text=LogAdvice.Explain(Logs.Text);
         Logs.ScrollToEnd();
         Notice.Text=(sun?"Sunshine":"Agent")+"    ·    最近 70 行，仅供本机查看";
@@ -244,11 +292,27 @@ public partial class MainWindow : Window
     async void Export(object sender,RoutedEventArgs e)=>await Perform(async ()=>{
         if(previewReport==null)await UpdateState();
         var report=previewReport??StatusReport(state!);
-        var dialog=new SaveFileDialog{FileName="ScreenDeck-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"),DefaultExt=".txt",Filter="文本文件|*.txt"};
-        if(dialog.ShowDialog(this)==true)
-        {
-            await File.WriteAllTextAsync(dialog.FileName,report);
-            Notice.Text="状态报告已导出。";
+        var dialog=new SaveFileDialog{OverwritePrompt=false,FileName="ScreenDeck-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"),DefaultExt=".txt",Filter="文本文件|*.txt"};
+        if(dialog.ShowDialog(this)!=true){
+            Notice.Text="已取消导出，没有写入报告。";return;
+        }
+        try{
+            if(!string.Equals(Path.GetExtension(dialog.FileName),".txt",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("报告仅支持 .txt 文本文件。");
+            var existing=new FileInfo(dialog.FileName);
+            (long Size,DateTime Modified)? previous=null;
+            if(existing.Exists){
+                previous=(existing.Length,existing.LastWriteTimeUtc);
+                if(MessageBox.Show(this,"确认用当前报告替换以下文本文件？\n"+existing.FullName,
+                    "替换已有报告",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){
+                    Notice.Text="已保留原文件，未导出报告。";return;
+                }
+            }
+            await SaveReport(dialog.FileName,report,previous);
+            Notice.Text="已导出状态报告，未包含原始日志。";
+        }catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException){
+            Notice.ToolTip=error.Message;
+            Notice.Text=error is InvalidDataException?error.Message:"报告导出未完成，请换用可写目录和新文件名。";
         }
     });
 
