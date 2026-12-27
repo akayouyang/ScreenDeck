@@ -44,6 +44,13 @@ try
         Console.WriteLine($"Selected {profiles.Load()} | standard={DisplayProfile.Standard} vivo={DisplayProfile.Pad5}");
         return 0;
     }
+    if (args is ["status-json"])
+    {
+        var snapshot=await HostStatus.Sample(Resident.Stamp,MonitorPath.Active);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(snapshot));
+        return 0;
+    }
+    if (args is ["stop-if",var stopId])return await Resident.RequestStop(Guid.Parse(stopId));
     if (args is ["status"])
     {
         Console.WriteLine($"ready={Resident.IsReady()} pending={Guard.Journal.IsPending} present={Driver.Present}");
@@ -96,7 +103,7 @@ try
     }
     if (args is not (["probe"] or ["test-normal"] or ["test-watchdog"]))
     {
-        Console.Error.WriteLine("ScreenDeck.Agent probe | backup | verify <id> | recover <id> | drill-crash | drill-timeout | trial[-validate|-crash|-timeout] --temporary | profile [preset] | start/hold [preset] --temporary | status | stop | inspect-modes --temporary | test-normal | test-watchdog");
+        Console.Error.WriteLine("ScreenDeck.Agent probe | backup | verify <id> | recover <id> | drill-crash | drill-timeout | trial[-validate|-crash|-timeout] --temporary | profile [preset] | start/hold [preset] --temporary | status | status-json | stop | stop-if <id> | inspect-modes --temporary | test-normal | test-watchdog");
         return 2;
     }
     using var gate = new Mutex(false, @"Local\ScreenDeck.Vdd", out bool first);

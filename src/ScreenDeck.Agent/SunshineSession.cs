@@ -1,7 +1,6 @@
 using ScreenDeck.Display;
 using ScreenDeck.Sunshine;
 using Serilog;
-using System.Text;
 
 namespace ScreenDeck.Agent;
 
@@ -13,12 +12,10 @@ internal static class SunshineSession
 
     public static void Arm(Guid owner,SunshineFiles config)
     {
-        using var stream=OpenLog(config.Log);
-        File.WriteAllText(Cursor(owner),stream.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        File.WriteAllText(Cursor(owner),SessionTail.Mark(config.Log));
     }
 
     public static void RemoveCursor(Guid owner) => File.Delete(Cursor(owner));
-    static FileStream OpenLog(string file) => new(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
 
     public static async Task<int> Watch()
     {
@@ -33,29 +30,21 @@ internal static class SunshineSession
         var tracker=new SessionActivity();
         try
         {
-            using var stream=OpenLog(SunshineFiles.Detect().Log);
-            stream.Position=long.Parse(File.ReadAllText(Cursor(id)),System.Globalization.CultureInfo.InvariantCulture);
-            using var reader=new StreamReader(stream,Encoding.UTF8,false);
-            var partial=new StringBuilder();
-            char[] buffer=new char[8192];
+            var tail=SessionTail.Resume(SunshineFiles.Detect().Log,File.ReadAllText(Cursor(id)));
+            long? pendingSince=null;
             while (journal.IsPending && SunshineHook.Owns(id) && Resident.IsReady())
             {
-                if (stream.Length<stream.Position) throw new IOException("Log truncated");
-                int size;
-                while ((size=reader.Read(buffer,0,buffer.Length))>0)
-                {
-                    foreach (char c in buffer.Take(size))
-                    {
-                        if (c=='\n')
-                        {
-                            tracker.Observe(partial.ToString(),Environment.TickCount64);
-                            partial.Clear();
-                        }
-                        else if (partial.Length<16384) partial.Append(c);
-                    }
-                }
+                bool caughtUp=tail.Poll(line=>{
+                    int previous=tracker.Clients;
+                    tracker.Observe(line,Environment.TickCount64);
+                    if(tracker.Reliable && tracker.Clients!=previous)
+                        Log.Information("CLIENTS {Owner} {Count}",id,tracker.Clients);
+                });
                 if (!tracker.Reliable) throw new IOException("Ambiguous session log");
-                if (tracker.Expired(Environment.TickCount64))
+                long now=Environment.TickCount64;
+                if(caughtUp)pendingSince=null;
+                else if(now-(pendingSince??=now)>30000)throw new IOException("Incomplete session log");
+                if (caughtUp && tracker.Expired(now))
                 {
                     Log.Information("Last client disconnected and encoder closed. Reconnect window expired {Owner}",id);
                     ended.Set();

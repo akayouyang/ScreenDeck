@@ -7,12 +7,15 @@ namespace ScreenDeck.Agent;
 
 internal static class Trial
 {
+    static readonly DockStore Placements=new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ScreenDeck"));
+
     static Layout Select(DisplayConfig api,Layout baseline,Layout live,DisplayProfile profile)
     {
         bool automatic=Environment.GetEnvironmentVariable(SunshineHook.OwnerVariable)!=null;
         foreach (var route in Extension.Candidates(baseline,live,profile))
         {
-            var candidate=automatic?LiveMode.AlignTablet(route,profile):route;
+            var candidate=automatic?LiveMode.AlignTablet(route,profile,Placements):route;
             var output = candidate.Active.Single(p=>p.IsVdd);
             try
             {
@@ -164,7 +167,7 @@ internal static class Trial
                    !DisplayModes.Enumerate(screen).Contains(target))return false;
             }
             Console.WriteLine($"HEALTH changing={target} id={snap.Id} pulses={lease.Pulses}");
-            var result=await LiveMode.Change(baseline,plan,target,api,api.VirtualInventory,Owned,ConfirmTablet,alignTablet:managed);
+            var result=await LiveMode.Change(baseline,plan,target,api,api.VirtualInventory,Owned,ConfirmTablet,alignTablet:managed,store:Placements);
             plan=result.Plan;
             Console.WriteLine($"MODE id={snap.Id} request={target} applied={result.Applied} {result.Detail}");
             return result.Applied;

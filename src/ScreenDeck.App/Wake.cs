@@ -49,14 +49,14 @@ public partial class MainWindow
                             if(exclusive)
                             {
                                 result=await WakeRecovery.Reconcile(before,wakeJournal,new DisplayConfig(),async ()=>{
-                                    var lines=await Backend.Run("status");
-                                    return epoch==powerEpoch && lines.StartsWith("ready=False pending=True present=0",StringComparison.Ordinal);
+                                    var stamp=HostStatus.Read(await Backend.Run("status-json")).Session;
+                                    return epoch==powerEpoch && !stamp.Ready && stamp.Pending==before && stamp.Present==0;
                                 });
                                 break;
                             }
                         }
                         result=WakeResult.Active;
-                        if((await Backend.Run("status")).StartsWith("ready=True pending=True present=1",StringComparison.Ordinal))break;
+                        if(HostStatus.Read(await Backend.Run("status-json")).Session.Ready)break;
                         await Task.Delay(1200);
                     }
                 }

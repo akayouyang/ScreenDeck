@@ -47,7 +47,7 @@ try {
     try {
         dotnet "$app/ScreenDeck.App.dll" --preview-offline
         if($LASTEXITCODE){throw "UI preview failed: $preview"}
-        foreach($image in 'overview','active','recovery','landscape','tablet','seamless'){
+        foreach($image in 'overview','active','recovery','landscape','tablet','seamless','dock','dock-right','sizes','history','demo','ruler','ruler-vertical','repair'){
             if((Get-Item "$image.png").Length -lt 1024){throw "Invalid preview: $image"}
         }
         Write-Output "PASS isolated overview states: $preview"
@@ -60,7 +60,7 @@ try {
         }
     }finally{$zip.Dispose()}
     $exe="ScreenDeck-Setup-$version-x64.exe"
-    $known=@('0.1.0-2a8a','0.1.0-ff73','0.2.0-4c72','0.2.1-ff40','0.2.2-78da')
+    $known=@('0.1.0-2a8a','0.1.0-ff73','0.2.0-4c72','0.2.1-ff40','0.2.2-78da','0.3.0-11a9','0.4.0-9cb6')
     $uninstallers=@{}
     foreach($key in $known){
         $manifest=Get-Item -LiteralPath "packaging/$key.sha256"

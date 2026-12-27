@@ -77,6 +77,7 @@ internal static class Guard
             using var shutdown=new CancellationTokenSource();
             Task? reaping=null;
             if (owner.HasValue) SunshineHook.Record(snap.Id);
+            Relay($"SESSION {snap.Id} {(owner.HasValue?"managed":"local")} {profile}");
             Relay($"ARMED {journal.FileName(snap.Id)}");
             if (launcher.HasExited || cancel.WaitOne(0)) return 1;
             if (control?.Stop.WaitOne(0)==true) return 0;

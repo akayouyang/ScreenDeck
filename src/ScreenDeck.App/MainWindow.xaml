@@ -24,9 +24,9 @@
    <Setter Property="LineHeight" Value="25"/><Setter Property="Margin" Value="0,10,0,12"/></Style>
   <Style x:Key="title" TargetType="TextBlock"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
  </Window.Resources>
- <Grid Background="#10151F">
+ <Grid x:Name="Workspace" Background="#10151F">
   <Grid.ColumnDefinitions><ColumnDefinition Width="207"/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Border Background="#161D2A" Padding="16,28">
+  <Border x:Name="Sidebar" Background="#161D2A" Padding="16,28">
    <DockPanel>
     <StackPanel DockPanel.Dock="Top" Margin="4,0,0,32">
      <StackPanel Orientation="Horizontal"><Image Source="Brand.png" Width="36" Height="36"/>
@@ -49,13 +49,14 @@
      </Style></ListBox.ItemContainerStyle>
      <ListBoxItem Tag="&#xE80F;">总览</ListBoxItem><ListBoxItem Tag="&#xE7F4;">显示器管理</ListBoxItem><ListBoxItem Tag="&#xE706;">Sunshine 集成</ListBoxItem>
      <ListBoxItem Tag="&#xE713;">自动化</ListBoxItem><ListBoxItem Tag="&#xE9D9;">诊断中心</ListBoxItem>
+     <ListBoxItem Tag="&#xE7F8;">布局校准</ListBoxItem>
     </ListBox>
    </DockPanel>
   </Border>
   <DockPanel Grid.Column="1" Margin="32,28,24,20">
    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-    <Button DockPanel.Dock="Right" Click="ToTray">收起到托盘</Button>
-    <Button DockPanel.Dock="Right" Click="Refresh">刷新状态</Button>
+    <Button x:Name="TrayButton" DockPanel.Dock="Right" Click="ToTray">收起到托盘</Button>
+    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Click="Refresh">刷新状态</Button>
     <TextBlock x:Name="Heading" FontSize="27" FontWeight="SemiBold"/>
    </DockPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,8,0">
@@ -84,7 +85,8 @@
         <TextBlock x:Name="Hero" FontSize="29" FontWeight="SemiBold" Margin="0,9,0,0"/>
         <TextBlock x:Name="SelectedMode" Style="{StaticResource sub}" Foreground="#D2E6F8" Margin="0,8,200,18"/>
         <WrapPanel>
-         <Button x:Name="SeamButton" Click="ToggleSeam" Background="#67E1C3" Foreground="#102539" ToolTip="竖屏 784 × 1176，125% 缩放，左侧下沿对齐。再次点击返回高清竖屏。">切换至无缝</Button>
+         <Button x:Name="RepairStream" Click="RepairChoice" Visibility="Collapsed" Background="#FFBC85" Foreground="#142235">修复预设…</Button>
+         <Button x:Name="SeamButton" Click="ToggleSeam" Background="#67E1C3" Foreground="#102539" ToolTip="竖屏 784 × 1176，125% 缩放，默认左侧下沿对齐，可在布局校准中调整。再次点击返回高清竖屏。">切换至无缝</Button>
          <Button x:Name="RotateTablet" Click="Rotate" ToolTip="空闲时保存下次连接方向。已有会话时立即切换，可能闪屏。">切换横竖屏</Button>
          <Button x:Name="Density" Click="ToggleDensity" ToolTip="在原生尺寸和高清模式之间切换。">切换至高清</Button>
          <Button x:Name="Start" Click="Command" Tag="start">手动创建</Button>
@@ -105,6 +107,7 @@
        </StackPanel></Border>
       </UniformGrid>
       <Border Style="{StaticResource panel}" Padding="20,16,20,10" Margin="0"><StackPanel><TextBlock Style="{StaticResource title}">主机状态</TextBlock>
+       <TextBlock x:Name="SessionHint" Margin="0,8,0,0" Foreground="#87DCCF" TextWrapping="Wrap"/>
        <TextBlock x:Name="Summary" Style="{StaticResource sub}"/>
        <WrapPanel><Button x:Name="Backup" Click="Command" Tag="backup">备份当前布局</Button><Button x:Name="Recover" Click="Command" Tag="recover">恢复待处理布局</Button><Button Click="Diagnose">一键诊断</Button></WrapPanel>
       </StackPanel></Border>
@@ -193,11 +196,78 @@
      </StackPanel>
      <StackPanel>
       <Border Style="{StaticResource panel}"><StackPanel><TextBlock Style="{StaticResource title}">本机诊断</TextBlock>
+       <TextBlock x:Name="Timeline" Foreground="#97E8D8" LineHeight="23" TextWrapping="Wrap" Margin="0,10,0,0"/>
        <TextBlock x:Name="Diagnosis" Style="{StaticResource sub}"/>
-       <WrapPanel><Button Click="ShowAgent">Agent 日志</Button><Button Click="ShowSun">Sunshine 日志</Button><Button Click="Export">导出状态报告</Button></WrapPanel>
+       <WrapPanel><Button Click="ShowAgent">Agent 日志</Button><Button Click="ShowSun">Sunshine 日志</Button><Button Click="PreviewReport">预览报告</Button><Button Click="Export">导出状态报告</Button></WrapPanel>
        <TextBlock x:Name="LogHint" TextWrapping="Wrap" Foreground="#9CD5FF" Margin="0,4,0,10">选择日志查看最近的记录和相关提示。</TextBlock>
        <TextBox x:Name="Logs" IsReadOnly="True" Height="200" Background="#101721" Foreground="#CEDCEC" Padding="12" BorderThickness="0" FontFamily="Consolas" FontSize="13"
          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
+      </StackPanel></Border>
+     </StackPanel>
+     <StackPanel x:Name="DockPage">
+      <Border Style="{StaticResource panel}"><StackPanel>
+       <DockPanel LastChildFill="False">
+        <TextBlock Style="{StaticResource title}">屏幕位置</TextBlock>
+        <Button DockPanel.Dock="Right" x:Name="SaveDock" Margin="18,0,0,0" Padding="13,7" Click="SaveProfile" Background="#67E1C3" Foreground="#102539">保存此预设布局</Button>
+        <CheckBox DockPanel.Dock="Right" x:Name="PixelView" Checked="ViewChanged" Unchecked="ViewChanged" Foreground="#A6CCEE" VerticalAlignment="Center">显示 Windows 像素坐标</CheckBox>
+       </DockPanel>
+       <TextBlock x:Name="DockCaption" Style="{StaticResource sub}" Margin="0,4,0,10"/>
+       <WrapPanel x:Name="PresetBar">
+        <Button Tag="0" Click="PickDock">无缝竖屏</Button><Button Tag="1" Click="PickDock">高清竖屏</Button><Button Tag="2" Click="PickDock">高清横屏</Button>
+        <Button Tag="3" Click="PickDock">原生竖屏</Button><Button Tag="4" Click="PickDock">原生横屏</Button>
+       </WrapPanel>
+       <Border CornerRadius="10" Background="#111B29" Margin="0,3,0,10">
+        <Canvas x:Name="DockCanvas" Height="220" Background="Transparent" ClipToBounds="True" SizeChanged="DockSize"
+          MouseLeftButtonDown="DragBegin" MouseMove="DragMoveTablet" MouseLeftButtonUp="DragEnd" LostMouseCapture="DragCancel"/>
+       </Border>
+       <TextBlock x:Name="DockReadout" Foreground="#89EBD2" TextWrapping="Wrap"/>
+       <TextBlock x:Name="DockHelp" Style="{StaticResource sub}" Margin="0,4,0,0"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource panel}"><StackPanel>
+       <WrapPanel>
+        <TextBlock VerticalAlignment="Center" Margin="0,0,18,8">位置</TextBlock>
+        <WrapPanel x:Name="EdgeBar">
+         <Button Click="SetEdge" Tag="0">左侧</Button><Button Click="SetEdge" Tag="1">右侧</Button>
+         <Button Click="SetEdge" Tag="2">上方</Button><Button Click="SetEdge" Tag="3">下方</Button>
+        </WrapPanel>
+       </WrapPanel>
+       <WrapPanel>
+        <TextBlock VerticalAlignment="Center" Margin="0,0,18,8">对齐</TextBlock>
+        <WrapPanel x:Name="AnchorBar">
+         <Button x:Name="AnchorStart" Click="SetAnchor" Tag="0">顶部</Button><Button Click="SetAnchor" Tag="1">居中</Button>
+         <Button x:Name="AnchorEnd" Click="SetAnchor" Tag="2">底部</Button>
+        </WrapPanel>
+        <Button x:Name="MinusMm" Click="Nudge" Tag="-1">上移 1 mm</Button>
+        <Button x:Name="PlusMm" Click="Nudge" Tag="1">下移 1 mm</Button>
+       </WrapPanel>
+       <Expander Foreground="#CDDBED" Header="校准实体屏尺寸与偏移量" Margin="0,4,0,10">
+        <StackPanel>
+         <TextBlock Style="{StaticResource sub}">输入实体屏发光区宽高，单位为毫米。默认 600 × 340，平板按 vivo Pad5 Pro 全屏估算。正偏移向下或向右。</TextBlock>
+         <WrapPanel>
+          <TextBlock VerticalAlignment="Center">宽　</TextBlock><TextBox x:Name="MmWidth" Width="62" MaxLength="4" Padding="5"/>
+          <TextBlock VerticalAlignment="Center">　高　</TextBlock><TextBox x:Name="MmHeight" Width="62" MaxLength="4" Padding="5"/>
+          <TextBlock VerticalAlignment="Center">　偏移　</TextBlock><TextBox x:Name="MmShift" Width="62" MaxLength="5" Padding="5"/>
+          <Button Margin="12,0,0,0" Click="UseDimensions">更新预览</Button>
+         </WrapPanel>
+        </StackPanel>
+       </Expander>
+       <WrapPanel>
+        <Button x:Name="CaptureDock" Click="CapturePosition" ToolTip="仅从当前 ScreenDeck 串流屏读取坐标，取整为毫米偏移。">读取当前位置</Button>
+        <Button x:Name="LastDock" Click="PreviewLastDock">上次保存</Button>
+        <Button Click="RevertDock">撤销编辑</Button>
+        <Button Click="DefaultDock">恢复默认位置</Button>
+        <Button Click="OpenRuler" ToolTip="打开可拖动的标尺和文字对照卡，不修改系统设置。">接缝校准卡</Button>
+       </WrapPanel>
+       <WrapPanel>
+        <Button Click="ExportPosition" x:Name="ExportPositionButton">导出布局文件</Button>
+        <Button Click="ImportPosition">导入到预览</Button>
+       </WrapPanel>
+       <TextBlock x:Name="SaveHint" Foreground="#AFC5DA" TextWrapping="Wrap">仅保存所选模式的位置。下次连接或切换到该模式时生效，不改变当前桌面。</TextBlock>
+      </StackPanel></Border>
+      <Border Style="{StaticResource panel}"><StackPanel>
+       <TextBlock Style="{StaticResource title}">尺寸建议</TextBlock>
+       <TextBlock x:Name="Suggestions" Style="{StaticResource sub}"/>
+       <TextBlock TextWrapping="Wrap" Foreground="#AFC5DA">按当前预览尺寸和主屏缩放估算。仅列出同方向且预计误差在 5% 内的串流预设。驱动已配置的模式仍需 Windows 验证。平板有黑边时先调整客户端比例。</TextBlock>
       </StackPanel></Border>
      </StackPanel>
     </Grid>

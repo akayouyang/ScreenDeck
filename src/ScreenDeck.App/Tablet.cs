@@ -8,6 +8,23 @@ public partial class MainWindow
 {
     readonly StreamPreset streamStore=new(Backend.Root);
     DisplayProfile streamMode=DisplayProfile.Pad5;
+    StreamChoice choice=new(DisplayProfile.Pad5);
+
+    async void RepairChoice(object sender,RoutedEventArgs e)=>await Perform(async ()=>{
+        if(OfflinePreview)return;
+        var preview=choice;
+        await UpdateState();
+        if(!choice.CanRepair || preview!=choice || state is not {Ready:false,Pending:null,Present:0}){
+            Notice.Text="状态已变化，请在空闲时核对预设。";return;
+        }
+        if(MessageBox.Show(this,$"{choice.Warning}\n将使用 {choice.Mode}。若存在损坏的预设文件，将单独保留。确认修复？",
+           "修复串流预设",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes){
+            Notice.Text="已保留原文件。";return;
+        }
+        streamStore.Repair(preview);
+        await UpdateState();
+        Notice.Text=choice.Warning??"串流预设已修复。";
+    });
 
     DisplayProfile TabletMode()
     {
@@ -29,6 +46,11 @@ public partial class MainWindow
         Density.Content=p.IsHd || seamless?"恢复原生":"切换至高清";
         RotateTablet.IsEnabled=Density.IsEnabled=idle || live;
         Stop.Visibility=state?.Allows("stop")==true?Visibility.Visible:Visibility.Collapsed;
+        RepairStream.Visibility=choice.CanRepair?Visibility.Visible:Visibility.Collapsed;
+        RepairStream.IsEnabled=idle;
+        if(!choice.Valid && !(live && state?.Managed==false)){
+            SeamButton.IsEnabled=RotateTablet.IsEnabled=Density.IsEnabled=false;
+        }
         Start.Visibility=state?.Ready==true?Visibility.Collapsed:Visibility.Visible;
     }
 
@@ -37,7 +59,7 @@ public partial class MainWindow
 
     async void ToggleSeam(object sender,RoutedEventArgs e)=>await ChangeTablet(false,true);
 
-    Task ChangeTablet(bool rotate,bool seam=false)=>Perform(async ()=>{
+    Task ChangeTablet(bool rotate,bool seam=false,DisplayProfile? requested=null)=>Perform(async ()=>{
         var previous=state;
         var mode=TabletMode();
         await UpdateState();
@@ -45,10 +67,16 @@ public partial class MainWindow
            mode!=TabletMode() || !previous.Screens.SequenceEqual(state.Screens)){
             Notice.Text="显示状态已变化，请按刷新后的方向重新选择。";return;
         }
-        var target=seam ? (mode==DisplayProfile.Seamless?DisplayProfile.MatchedPortrait:DisplayProfile.Seamless)
+        if(!choice.Valid && !(state.Ready && !state.Managed)){
+            Notice.Text=choice.Warning;return;
+        }
+        if(requested!=null && (state.Ready && !state.Managed || !requested.IsTabletPreset())){
+            Notice.Text="托盘预设仅用于自动串流。手动会话请在显示器管理中切换。";return;
+        }
+        var target=requested ?? (seam ? (mode==DisplayProfile.Seamless?DisplayProfile.MatchedPortrait:DisplayProfile.Seamless)
             : rotate ? mode.RotateTablet()
-            : mode.IsHd || mode==DisplayProfile.Seamless ? DisplayProfile.Pad5Landscape : DisplayProfile.MatchedLandscape;
-        if(!seam && !rotate && mode.Width<mode.Height)target=target.Transposed();
+            : mode.IsHd || mode==DisplayProfile.Seamless ? DisplayProfile.Pad5Landscape : DisplayProfile.MatchedLandscape);
+        if(requested==null && !seam && !rotate && mode.Width<mode.Height)target=target.Transposed();
         bool manual=state.Ready && !state.Managed;
         if((seam && manual) || (!manual && !target.IsTabletPreset())){
             Notice.Text="当前串流模式无法自动旋转。";return;
@@ -66,7 +94,7 @@ public partial class MainWindow
             if(!ok || state!.Pending!=id || !IsCurrent(target)){
                 Notice.Text="未确认切换成功。请核对当前输出，串流预设未改动。";return;
             }
-            if(manual){SetMode(target);Notice.Text=$"手动屏已切换至 {target.TabletLabel}  ·  {target}。";return;}
+            if(manual){SetMode(target);Notice.Text=$"手动屏已切换至 {target}。";return;}
         }
         else if(state.Pending!=null || state.Ready || state.Present!=0){
             Notice.Text="请先核对虚拟屏和待恢复布局。";return;
@@ -76,6 +104,7 @@ public partial class MainWindow
         }
         streamStore.Save(target);
         streamMode=target;
+        choice=new(target);
         ModeStatus();
         Notice.Text=state.Ready?$"已切换至 {target.TabletLabel}  ·  {target}。若画面比例不符，请用相同方向重新连接。":
             $"下次串流使用 {target.TabletLabel}  ·  {target}。请直接点 Moonlight 的 ScreenDeck 入口，无需手动创建。";

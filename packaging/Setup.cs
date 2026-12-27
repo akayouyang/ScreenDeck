@@ -14,11 +14,11 @@ using System.Runtime.InteropServices;
 using System.Threading;
 
 [assembly:AssemblyTitle("ScreenDeck")]
-[assembly:AssemblyVersion("0.3.0.0")]
-[assembly:AssemblyFileVersion("0.3.0.0")]
+[assembly:AssemblyVersion("0.4.1.0")]
+[assembly:AssemblyFileVersion("0.4.1.0")]
 [assembly:AssemblyProduct("ScreenDeck")]
 internal sealed partial class Setup {
-    const string Product="ScreenDeck 0.3.0";
+    const string Product="ScreenDeck 0.4.1";
     const string App="Application", Agent="runtime-m2-session", Prior="preinstall-agent";
     const string Ui="ScreenDeck.App.exe", Remove="Uninstall.exe";
     readonly string root,menu;
@@ -311,8 +311,8 @@ internal sealed partial class Setup {
                 s.Idle();
                 bool installed=Directory.Exists(s.PathAt(App));
                 bool upgrade=installed && s.Previous()!=null;
-                var message=(upgrade?"升级 ScreenDeck 到 0.3.0\n替换程序和 Agent，保留原快捷方式及首次安装前的 Agent 备份。":
-                    installed?"核验已经安装的 ScreenDeck 0.3.0 文件。":"安装 ScreenDeck 0.3.0，创建开始菜单快捷方式，已有会话版 Agent 将备份并替换。")
+                var message=(upgrade?"升级 ScreenDeck 到 0.4.1\n替换程序和 Agent，保留原快捷方式及首次安装前的 Agent 备份。":
+                    installed?"核验已经安装的 ScreenDeck 0.4.1 文件。":"安装 ScreenDeck 0.4.1，创建开始菜单快捷方式，已有会话版 Agent 将备份并替换。")
                     +"\n\n"+s.root+"\n保留预设、日志和布局，不安装驱动，不修改 Sunshine。\n\n请先结束串流并退出托盘程序。是否继续？";
                 if(MessageBox.Show(message,Product,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 2;
                 bool changed=s.Install(false);

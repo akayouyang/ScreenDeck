@@ -17,6 +17,16 @@ public static class TabletScale
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint x,out uint y);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
 
+    public static int? EffectivePercent(MonitorPath screen)
+    {
+        try{
+            var dpi=Dpi(checked(screen.X+(int)screen.Width/2),checked(screen.Y+(int)screen.Height/2));
+            return dpi==0?null:(int)Math.Round(dpi*100d/96);
+        }catch(Exception ex) when(ex is IOException or EntryPointNotFoundException or DllNotFoundException or OverflowException){
+            return null;
+        }
+    }
+
     static uint Dpi(int x,int y)
     {
         var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
@@ -45,31 +55,48 @@ public static class TabletScale
         if(m.A!=preset.Width || m.B!=preset.Height || !preset.IsHd && preset!=DisplayProfile.Seamless ||
            layout.Active.Any(o=>!o.IsVdd && o.Route.Source.Adapter==s.Adapter && o.Route.Source.Id==s.Id))
             throw new IOException("Expected independent tablet display");
-        void Guard(){
-            if(!verified())throw new IOException("Tablet session changed");
-        }
-        uint Read()=>Dpi(m.X+(int)m.A/2,m.Y+(int)m.B/2);
-        uint target=preset.IsHd?192u:120u;
-        Guard();
-        // A small mode can clamp the effective DPI while retaining the HD
-        // preference. Do not overwrite that preference when already correct.
-        if(Read()!=target){
+        uint Read()=>Dpi(checked(m.X+(int)m.A/2),checked(m.Y+(int)m.B/2));
+        (int,int) Range(){
             Query q=new(){Kind=-3,Size=Marshal.SizeOf<Query>(),Adapter=s.Adapter,Id=s.Id};
             int err=DisplayConfigGetDeviceInfo(ref q);
             if(err!=0)throw new IOException($"Tablet scale query failed ({err})");
-            Change c=new(){Kind=-4,Size=Marshal.SizeOf<Change>(),Adapter=s.Adapter,Id=s.Id,
-                Value=RelativeStep(preset,q.Min,q.Max)};
-            Guard();
-            err=DisplayConfigSetDeviceInfo(ref c);
+            return (q.Min,q.Max);
+        }
+        void Write(int step){
+            Change c=new(){Kind=-4,Size=Marshal.SizeOf<Change>(),Adapter=s.Adapter,Id=s.Id,Value=step};
+            int err=DisplayConfigSetDeviceInfo(ref c);
             if(err!=0)throw new IOException($"Tablet scale change failed ({err})");
         }
-        for(int i=0;i<12;i++){
-            await Task.Delay(100);
+        await VerifyScale(preset,verified,Read,Range,Write,()=>Task.Delay(100));
+        Console.WriteLine($"SCALE verified {preset} dpi={Read()} x={m.X} y={m.Y}");
+    }
+
+    public static async Task VerifyScale(DisplayProfile preset,Func<bool> verified,Func<uint> read,
+        Func<(int Min,int Max)> range,Action<int> write,Func<Task> wait)
+    {
+        void Guard(){
+            if(!verified())throw new IOException("Tablet session changed");
+        }
+        uint target=preset.IsHd?192u:preset==DisplayProfile.Seamless?120u:throw new IOException("Not a scaled preset");
+        bool attempted=false;
+        int matches=0;
+        // Check two samples before writing. Windows may clamp effective DPI
+        // without changing the stored HD preference when a smaller mode appears.
+        for(int i=0;i<14;i++){
             Guard();
-            if(Read()==target){
-                Console.WriteLine($"SCALE verified {preset} dpi={target} x={m.X} y={m.Y}");
-                return;
+            if(read()==target){
+                if(++matches>=2)return;
+            }else{
+                matches=0;
+                if(i>=1 && !attempted){
+                    var limits=range();
+                    int step=RelativeStep(preset,limits.Min,limits.Max);
+                    Guard();
+                    write(step);
+                    attempted=true;
+                }
             }
+            await wait();
         }
         throw new IOException("虚拟屏缩放未生效。");
     }

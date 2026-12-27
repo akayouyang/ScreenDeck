@@ -34,7 +34,7 @@ internal sealed partial class Setup {
             old.Verify(source,false);
             return old;
         }
-        throw new IOException("无法识别此版本或文件已变化。仅支持从受支持的 0.1.0、0.2.0、0.2.1 或 0.2.2 升级，禁止降级。原文件已保留。");
+        throw new IOException("无法识别此版本或文件已变化。仅支持从受支持的 0.1.0、0.2.0、0.2.1、0.2.2、0.3.0 或 0.4.0 升级，禁止降级。原文件已保留。");
     }
 
     Setup Previous(){
@@ -99,6 +99,10 @@ internal sealed partial class Setup {
         foreach(string file in old.files.Keys)File.Copy(Path.Combine(source,file),PathAt(file));
         Directory.CreateDirectory(menu);
         foreach(string exe in new[]{Ui,Remove})Shortcut(LinkPath(exe),ProgramPath(exe));
+        string stream=PathAt("stream-mode.json"),layout=PathAt(@"placement\panel.json");
+        Directory.CreateDirectory(PathAt("placement"));
+        File.WriteAllText(stream,"keep-stream");
+        File.WriteAllText(layout,"keep-layout");
         string extra=ProgramPath("user.txt");
         string interrupted=PathAt(".upgrade-interrupted");
         Directory.CreateDirectory(interrupted);MustReject(()=>Install(false));Directory.Delete(interrupted);
@@ -116,5 +120,10 @@ internal sealed partial class Setup {
         foreach(string exe in new[]{Ui,Remove})Check(PointsTo(LinkPath(exe),ProgramPath(exe)),"upgraded shortcut");
         try{Uninstall();}finally{Environment.CurrentDirectory=cwd;}
         Check(File.ReadAllText(legacy)=="legacy","original agent after upgrade");
+        Check(File.ReadAllText(stream)=="keep-stream" && File.ReadAllText(layout)=="keep-layout","preserve stream and placement");
+        // These two files exist only inside the isolated upgrade fixture.
+        File.Delete(stream);
+        File.Delete(layout);
+        Directory.Delete(Path.GetDirectoryName(layout));
     }
 }

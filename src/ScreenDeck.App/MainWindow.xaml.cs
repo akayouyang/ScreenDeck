@@ -14,6 +14,25 @@ namespace ScreenDeck.App;
 public partial class MainWindow : Window
 {
     State? state;
+    SessionTrace trace=SessionTrace.Empty;
+    bool loadingTrace;
+
+    async Task RefreshTrace()
+    {
+        if(loadingTrace || OfflinePreview)return;
+        loadingTrace=true;
+        try{
+            trace=await Task.Run(Backend.Recent);
+            ShowTrace();
+        }finally{loadingTrace=false;}
+    }
+    void ShowTrace(){
+        Timeline.Text=trace.Summary;
+        SessionHint.Text=trace.Connection(state?.Pending,state?.Managed==true);
+        if(state?.Managed==true && trace.VideoNote(state.Pending,TabletMode()) is string requested)
+            SessionHint.Text+="\n"+requested;
+        SessionHint.Visibility=SessionHint.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+    }
     readonly string preference=Path.Combine(Backend.Root,"manual.json");
     readonly bool smoke=Environment.GetCommandLineArgs().Contains("--check-ui");
     bool busy;
@@ -23,14 +42,28 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionLabel.Text=$"v{typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}    ·    x64";
         Nav.SelectedIndex=0;
-        Loaded+=async (_,_)=>await Perform(async ()=>{
-            if(Environment.GetCommandLineArgs().Contains("--preview-offline"))return;
-            SetupTray();
-            SetupModes();
-            await UpdateState();
-            if(smoke) await CheckPages();
-        });
+        Loaded+=async (_,_)=>{
+            if(OfflinePreview)return;
+            await Perform(InitializeHost);
+        };
         Closing+=(_,e)=>{if(busy && !smoke)e.Cancel=true;};
+    }
+
+    async Task InitializeHost()
+    {
+        SetupTray();
+        SetupModes();
+        await UpdateState();
+        if(smoke) await CheckPages();
+        else{
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
+            timer.Tick+=async (_,_)=>{
+                if(IsVisible && WindowState!=WindowState.Minimized && !busy &&
+                   (Nav.SelectedIndex==4 || (Nav.SelectedIndex==0 && state?.Managed==true)))await RefreshTrace();
+            };
+            Closed+=(_,_)=>timer.Stop();
+            timer.Start();
+        }
     }
 
     async Task Perform(Func<Task> action)
@@ -55,24 +88,48 @@ public partial class MainWindow : Window
 
     async Task UpdateState()
     {
-        var current=await Task.Run(Backend.Read);
-        streamMode=streamStore.Read();
+        State current;
+        try{current=await Task.Run(Backend.Read);}
+        catch{
+            state=null;
+            Hero.Text="主机状态待核对";
+            Hero.ToolTip="无法获取一致的显示状态，请稍后刷新。";
+            Summary.Text="状态读取失败，已暂停会话操作。";
+            Diagnosis.Text=Summary.Text;
+            SelectedMode.Text=Displays.Text=Inactive.Text=MapStatus.Text=Timeline.Text="";
+            LayoutMap.Children.Clear();
+            InvalidatePlan();
+            SessionHint.Text=DriverValue.Text=ServerValue.Text=LayoutValue.Text="未知";
+            DockPage.IsEnabled=RepairStream.IsEnabled=SeamButton.IsEnabled=RotateTablet.IsEnabled=Density.IsEnabled=false;
+            previewReport=null;
+            throw;
+        }
+        Hero.ToolTip=null;
+        choice=streamStore.Inspect();
+        streamMode=choice.Mode;
         state=current;
+        UpdateDockPanel();
         UpdateOverview(current);
+        await RefreshTrace();
         Displays.Text=string.Join("\n",current.Screens.Select(State.Describe));
         Sun.Text=$"Sunshine    {(current.Server?"运行中":"未运行")}     ·     入口{current.Integration}\n{current.Config}";
         Automation.Text=$"入口{current.Integration}   ·   {(current.Managed?"Sunshine 正在管理虚拟屏":current.Ready?"手动会话运行中":"未检测到托管会话")}";
         await LoadInventory(current);
         await ReadGraphics(current);
+        if(previewReport!=null){
+            previewReport=null;
+            Logs.Clear();
+            LogHint.Text="状态已更新，点击预览报告查看当前快照。";
+        }
         Stop.IsEnabled=current.Allows("stop");
         Backup.IsEnabled=current.Allows("backup");
         Recover.IsEnabled=current.Allows("recover");
-        Diagnosis.Text=current.Summary+"\n"+(current.Managed?"退出串流请使用 Moonlight。":
+        Diagnosis.Text=(choice.Warning??CheckConnection(current).Advice)+"\n"+current.Summary+"\n"+(current.Managed?"退出串流请使用 Moonlight。":
             current.Allows("recover")?"存在待恢复记录，请先确认没有活动会话。":"可导出状态摘要，报告不含原始日志和设备路径。");
         await ListBackups();
         Draw();
         Notice.ToolTip=null;
-        Notice.Text=$"更新于 {DateTime.Now:HH:mm:ss}    ·    {Guidance(current)}";
+        Notice.Text=$"更新于 {DateTime.Now:HH:mm:ss}    ·    {choice.Warning??Guidance(current)}";
     }
 
     void Draw()
@@ -102,6 +159,7 @@ public partial class MainWindow : Window
             Pages.Children[i].Visibility=i==Nav.SelectedIndex?Visibility.Visible:Visibility.Collapsed;
         Heading.Text=((ListBoxItem)Nav.SelectedItem).Content.ToString();
         PageScroll.ScrollToTop();
+        if(Nav.SelectedIndex==5)UpdateDockPanel();
     }
     void OpenDisplays(object sender,RoutedEventArgs e)=>Nav.SelectedIndex=1;
 
@@ -128,7 +186,7 @@ public partial class MainWindow : Window
         var args=op switch{
             "start"=>new[]{"start",selected?.ToString()??throw new IOException("模式无效"),"--temporary"},
             "switch" when selected!=null && liveModes.Contains(selected) && !IsCurrent(selected)=>Array.Empty<string>(),
-            "stop"=>new[]{"stop"},
+            "stop"=>new[]{"stop-if",s.Pending!.Value.ToString("N")},
             "recover"=>new[]{"recover",s.Pending!.Value.ToString()},
             "backup"=>new[]{"backup"},
             _=>throw new InvalidOperationException()};
@@ -173,6 +231,7 @@ public partial class MainWindow : Window
     async Task ShowLog(bool sun)
     {
         Nav.SelectedIndex=4;
+        previewReport=null;
         Logs.Text="";
         LogHint.Text="";
         Logs.Text=await Task.Run(()=>Backend.Tail(sun));
@@ -183,11 +242,12 @@ public partial class MainWindow : Window
     async void ShowAgent(object sender,RoutedEventArgs e)=>await Perform(()=>ShowLog(false));
     async void ShowSun(object sender,RoutedEventArgs e)=>await Perform(()=>ShowLog(true));
     async void Export(object sender,RoutedEventArgs e)=>await Perform(async ()=>{
-        await UpdateState();
+        if(previewReport==null)await UpdateState();
+        var report=previewReport??StatusReport(state!);
         var dialog=new SaveFileDialog{FileName="ScreenDeck-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"),DefaultExt=".txt",Filter="文本文件|*.txt"};
         if(dialog.ShowDialog(this)==true)
         {
-            await File.WriteAllTextAsync(dialog.FileName,$"{DateTimeOffset.Now:O}\n{state!.Summary}\n{Automation.Text}");
+            await File.WriteAllTextAsync(dialog.FileName,report);
             Notice.Text="状态报告已导出。";
         }
     });
@@ -242,7 +302,7 @@ public partial class MainWindow : Window
                 throw new IOException("Unsafe GPU choice");
         }
         GpuList.SelectedIndex=originalChoice;
-        for(int i=0;i<5;i++)
+        for(int i=0;i<Pages.Children.Count;i++)
         {
             Nav.SelectedIndex=i;
             await Dispatcher.InvokeAsync(()=>UpdateLayout(),DispatcherPriority.ApplicationIdle);

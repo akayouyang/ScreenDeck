@@ -7,6 +7,7 @@ public sealed class ModeCatalog
 {
     readonly HashSet<DisplayProfile> configured=[];
     readonly HashSet<DisplayProfile> reported=[];
+    public bool WindowsListed(DisplayProfile p)=>reported.Contains(p);
     public bool Known(DisplayProfile p)=>configured.Contains(p)||reported.Contains(p);
     public bool MissingTabletMode(DisplayProfile? p)=>p!=null && p.IsTabletPreset() && !Known(p);
     public bool NeedsLandscapeCheck(DisplayProfile? profile)=>

@@ -37,8 +37,25 @@ public static class LiveMode
     }
 
     // Align to the bottom of the leftmost physical screen without overlapping any panel.
-    public static Layout AlignTablet(Layout layout,DisplayProfile profile)
+    public static Layout AlignTablet(Layout layout,DisplayProfile profile,DockStore? store=null)
     {
+        var physical=layout.Active.Where(p=>!p.IsVdd).ToArray();
+        if(store!=null && physical.Length==1 && profile.IsTabletPreset()){
+            try{
+                var p=physical[0];
+                if(store.Load(p.Path,profile) is {} dock){
+                    var host=layout.Desktop(p);
+                    var (x,y)=dock.Desktop(host.A,host.B,profile);
+                    var output=layout.Active.Single(v=>v.IsVdd);
+                    var copy=layout.Modes.ToArray();
+                    copy[output.Route.Source.Mode]=layout.Desktop(output) with {
+                        X=checked(host.X+x),Y=checked(host.Y+y)};
+                    return layout with {Modes=copy};
+                }
+            }catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or OverflowException){
+                Console.WriteLine("PLACEMENT fallback "+ex.GetType().Name);
+            }
+        }
         if(!profile.IsHd && profile!=DisplayProfile.Seamless)return layout;
         var panel=layout.Active.Where(p=>!p.IsVdd).Select(layout.Desktop).MinBy(m=>m.X);
         var screen=layout.Active.Single(p=>p.IsVdd);
@@ -50,7 +67,7 @@ public static class LiveMode
     }
 
     public static async Task<ModeResult> Change(Layout baseline,Layout current,DisplayProfile request,
-        IDisplaySystem api,Func<Layout> read,Func<bool> owns,Func<Layout,Task> confirm,bool alignTablet=false)
+        IDisplaySystem api,Func<Layout> read,Func<bool> owns,Func<Layout,Task> confirm,bool alignTablet=false,DockStore? store=null)
     {
         void Guard(bool requireCurrent)
         {
@@ -65,7 +82,7 @@ public static class LiveMode
         }
         Guard(true);
         var next=Resize(current,request);
-        if(alignTablet)next=AlignTablet(next,request);
+        if(alignTablet)next=AlignTablet(next,request,store);
         try { api.Validate(next); }
         catch(Win32Exception ex)
         {

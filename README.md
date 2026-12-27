@@ -6,9 +6,19 @@ ScreenDeck 是一个 Windows 虚拟显示器管理工具。使用 Sunshine 和 M
 
 [最新版本 v0.3.0](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.3.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
+[长期路线图与验收计划](docs/ROADMAP.md) · [离线布局体验](docs/LAYOUT-DEMO.md)
+
 ![ScreenDeck 总览（模拟数据）](docs/overview.png)
 
 需要 .NET 8 桌面运行时和兼容的 Parsec VDD。安装包未签名，不含驱动、Sunshine 或 Moonlight。当前串流预设面向 vivo Pad5 Pro 竖屏，手动模式可另选分辨率及刷新率。
+
+## 0.4.1 · 本地候选版
+
+管理界面读取带会话编号的结构化状态。手动释放前再次核对会话；断线监测会识别日志轮换、截断及未写完的重连记录。最近会话可显示客户端启动请求和主机就绪耗时。本轮仅离线测试，未部署、未发布。
+
+## 0.4.0 · 本地候选版
+
+新增布局校准、按主屏与预设记忆位置、实际缩放读数、会话时间线、尺寸建议和托盘预设。编辑器仅更新预览，保存后在下次自动连接或切换到相应预设时应用。当前支持一块实体屏和一块 vivo Pad5 Pro。参见[使用指南](docs/USER-GUIDE.md)。此版本只安排离线验证。
 
 ## 0.3.0 · 更新记录
 

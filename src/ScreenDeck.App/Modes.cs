@@ -72,9 +72,11 @@ public partial class MainWindow
         Stop.IsEnabled=ReleaseDisplay.IsEnabled=state?.Allows("stop")==true;
         SaveMode.IsEnabled=value!=null;
         var active=state?.Screens.FirstOrDefault(s=>s.Parsec);
-        SelectedMode.Text=(active!=null?"当前输出    "+State.Describe(active):
+        SelectedMode.Text=(active!=null?$"当前输出    {active.Width} × {active.Height}   ·   "+(active.Denominator==0?"未知":$"{(double)active.Numerator/active.Denominator:0.##} Hz")+
+            (state!.Scales.GetValueOrDefault(active.Path) is int dpi?$"   ·   {dpi}%":"   ·   缩放未知"):
             "手动模式    "+(value==null?"请检查显示器设置":$"{SizeOf(value)}   ·   {value.Hz} Hz"))+
             $"\n串流预设    {streamMode.TabletLabel}   ·   {SizeOf(streamMode)}   ·   {streamMode.Hz} Hz";
+        if(!choice.Valid)SelectedMode.Text=choice.Warning;
         uint width=active?.Width??streamMode.Width,height=active?.Height??streamMode.Height;
         UpdateTabletButtons();
         DeviceBadge.Text=width>height?"横屏":width==height?"方形":"竖屏";
@@ -127,7 +129,7 @@ public partial class MainWindow
         MapStatus.Text=$"{current.Screens.Length} 台活动   ·   {current.Present} 台虚拟";
         Inactive.Text=data.inactive.Length==0?"":"未启用    "+string.Join("、",data.inactive);
         Displays.Text=string.Join("\n",current.Screens.Select(s=>
-            (s.Parsec?"虚拟屏":s.X==0 && s.Y==0?"主屏":"物理屏")+"    "+State.Describe(s)));
+            (s.Parsec?"虚拟屏":s.X==0 && s.Y==0?"主屏":"物理屏")+"    "+current.Actual(s)));
         // Rebuild both sources so that old sessions and removed slots do not survive refresh.
         catalog=new ModeCatalog();
         slotWarning=null;
@@ -137,6 +139,7 @@ public partial class MainWindow
         foreach(var m in data.reported)catalog.Add(m,true);
         if(Selection is {} selected)SetMode(selected);
         ModeStatus();
+        if(Nav.SelectedIndex==5)DrawDock();
     }
 
     static async Task ConfirmIdle()

@@ -23,14 +23,15 @@ internal static class SunshineHook
         var journal=Guard.Journal;
         if (!start)
         {
-            if (!journal.IsPending || !Owns(LayoutJournal.Load(journal.Pending).Id))
+            Guid? quitting=journal.IsPending?LayoutJournal.Load(journal.Pending).Id:null;
+            if (!quitting.HasValue || !Owns(quitting.Value))
             {
                 Log.Information("Undo skipped: no matching Sunshine transaction");
                 return 0;
             }
             Log.Information("Sunshine Undo requested");
-            int code=await Resident.RequestStop();
-            if (code==0 && !journal.IsPending) File.Delete(Ticket);
+            int code=await Resident.RequestStop(quitting,true);
+            if (code==0 && !journal.IsPending && Owns(quitting.Value)) File.Delete(Ticket);
             return code;
         }
         if (Environment.GetEnvironmentVariable("SUNSHINE_APP_NAME")!=AppCatalog.Name)
@@ -50,6 +51,7 @@ internal static class SunshineHook
         try
         {
             SunshineSession.Arm(owner,config);
+            var timer=Stopwatch.StartNew();
             await Resident.Start(mode);
             if (!journal.IsPending || LayoutJournal.Load(journal.Pending).Id!=owner || !Owns(owner))
                 throw new IOException("Lost startup ownership");
@@ -61,6 +63,8 @@ internal static class SunshineHook
                 OutputIdentity.Predict(virtualScreen.Path)!=expected || config.Output()!=expected ||
                 ServerGone(server.Id) || !Resident.IsReady())
                 throw new IOException("Sunshine capture target mismatch");
+            Log.Information("STREAM_REQUEST {Owner} {Width} {Height} {Fps} {HostReadyMs}",
+                owner,client.Width,client.Height,client.Fps,timer.ElapsedMilliseconds);
             Log.Information("Sunshine Do ready {Transaction} on {Source}",owner,virtualScreen.Source);
             Console.WriteLine($"PREP READY {owner}");
             return 0;
@@ -68,7 +72,7 @@ internal static class SunshineHook
         catch
         {
             if (journal.IsPending && LayoutJournal.Load(journal.Pending).Id==owner)
-                await Resident.RequestStop();
+                await Resident.RequestStop(owner,true);
             SunshineSession.RemoveCursor(owner);
             throw;
         }

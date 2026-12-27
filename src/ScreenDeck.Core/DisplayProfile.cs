@@ -50,7 +50,7 @@ public sealed class ProfileStore(string file)
             ?? throw new InvalidDataException("Empty display profile")).Checked()
         : DisplayProfile.Standard;
 
-    public void Save(DisplayProfile profile)
+    public void Save(DisplayProfile profile,string? backup=null)
     {
         profile.Checked();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
@@ -62,7 +62,8 @@ public sealed class ProfileStore(string file)
                 JsonSerializer.Serialize(stream,profile,new JsonSerializerOptions { WriteIndented=true });
                 stream.Flush(true);
             }
-            File.Move(temp,file,true);
+            if(backup!=null && File.Exists(file))File.Replace(temp,file,backup);
+            else File.Move(temp,file,backup==null);
         }
         finally { File.Delete(temp); }
     }

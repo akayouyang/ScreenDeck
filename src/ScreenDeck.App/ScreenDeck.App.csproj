@@ -5,11 +5,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <OutputType>WinExe</OutputType>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(LayoutDemo)' == 'true'">
+    <DefineConstants>$(DefineConstants);LAYOUT_DEMO</DefineConstants>
+    <IntermediateOutputPath>obj/$(Configuration)/$(TargetFramework)/layout-demo/</IntermediateOutputPath>
+    <OutputPath>bin/$(Configuration)/layout-demo/</OutputPath>
+    <AssemblyName>ScreenDeck.LayoutDemo</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms"/>
     <Resource Include="ScreenDeck.ico;Brand.png"/>
     <Using Remove="System.Drawing"/>
-    <None Include="../../scripts/sunshine-apply.ps1" Link="sunshine-apply.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <None Condition="'$(LayoutDemo)' != 'true'" Include="../../scripts/sunshine-apply.ps1" Link="sunshine-apply.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <ProjectReference Include="../ScreenDeck.Display/ScreenDeck.Display.csproj"/>
     <ProjectReference Include="../ScreenDeck.Sunshine/ScreenDeck.Sunshine.csproj"/>
   </ItemGroup>

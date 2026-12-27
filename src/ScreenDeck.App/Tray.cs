@@ -1,4 +1,5 @@
 using System.IO;
+using ScreenDeck.Core;
 using System.Windows;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
@@ -68,6 +69,27 @@ public partial class MainWindow
         catch(Exception error){Autostart.IsEnabled=false; Autostart.ToolTip=error.Message;}
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("打开 ScreenDeck",null,(_,_)=>RestoreWindow());
+        var presets=new Forms.ToolStripMenuItem("串流预设");
+        foreach(var choice in docks){
+            var label=$"{choice.TabletLabel}  {(choice.Width>choice.Height?"横屏":"竖屏")}  {choice.Width} × {choice.Height}";
+            presets.DropDownItems.Add(label,null,async (_,_)=>{
+                if(busy)return;
+                await ChangeTablet(false,requested:choice);
+                if(!IsVisible){
+                    tray?.ShowBalloonTip(3500,"ScreenDeck",Notice.Text,Forms.ToolTipIcon.Info);
+                }
+            });
+        }
+        menu.Opening+=(_,_)=>{
+            presets.Enabled=!busy && state!=null && choice.Valid;
+            for(int i=0;i<docks.Length;i++){
+                var item=(Forms.ToolStripMenuItem)presets.DropDownItems[i];
+                item.Checked=streamMode==docks[i];
+                item.ToolTipText="空闲时记住下次选择。串流中会立即切换，可能闪屏。";
+            }
+        };
+        menu.Items.Add(presets);
+        menu.Items.Add("布局校准",null,(_,_)=>{RestoreWindow(); Nav.SelectedIndex=5;});
         menu.Items.Add("诊断中心",null,(_,_)=>{RestoreWindow(); Nav.SelectedIndex=4;});
         menu.Items.Add("退出管理界面",null,(_,_)=>{
             if(busy){RestoreWindow();return;}

@@ -23,7 +23,13 @@ internal sealed class Resident : IDisposable
         using (ready) return ready.WaitOne(0);
     }
 
-    public static async Task<int> RequestStop()
+    internal static SessionStamp Stamp(){
+        var journal=Guard.Journal;
+        Guid? pending=journal.IsPending?LayoutJournal.Load(journal.Pending).Id:null;
+        return new(IsReady(),pending,Driver.Present,pending.HasValue && SunshineHook.Owns(pending.Value));
+    }
+
+    public static async Task<int> RequestStop(Guid? expected=null,bool sunshine=false)
     {
         if (!EventWaitHandle.TryOpenExisting(StopName,out var signal))
         {
@@ -31,7 +37,13 @@ internal sealed class Resident : IDisposable
             return Guard.Journal.IsPending ? 5 : 0;
         }
         var journal=Guard.Journal;
-        using (signal) signal.Set();
+        using(signal){
+            // Recheck after acquiring the event handle so an old UI selection
+            // cannot stop a replacement session.
+            if(expected.HasValue && !Stamp().CanStop(expected.Value,sunshine))
+                throw new IOException("会话已切换，未发送停止请求。");
+            signal.Set();
+        }
         var timeout=Stopwatch.StartNew();
         while (timeout.Elapsed.TotalSeconds<45)
         {
