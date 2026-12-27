@@ -101,4 +101,19 @@ public sealed class GraphicsWakeTests:IDisposable
         Assert.Equal(WakeResult.Review,await WakeRecovery.Reconcile(snap.Id,journal,display,()=>Task.FromResult(true),1));
         Assert.True(journal.IsPending);
     }
+    [Fact]
+    public async Task ResumeChecksDisplayAgainAfterFinalIdleProbe()
+    {
+        var journal = new LayoutJournal(root.FullName);
+        var display = new SimulatedDisplay();
+        var snap = journal.Save(display.Live, true);
+        int probes = 0;
+        var result = await WakeRecovery.Reconcile(snap.Id, journal, display, () =>
+        {
+            if (++probes == 2) display.Live = RecoveryTests.Panel(width:1920);
+            return Task.FromResult(true);
+        }, 1);
+        Assert.Equal(WakeResult.Review, result);
+        Assert.True(journal.IsPending);
+    }
 }
