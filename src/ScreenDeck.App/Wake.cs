@@ -11,8 +11,7 @@ public partial class MainWindow
     // Read-only comparison for the manual recovery dialog. Keep paths local.
     (Snapshot Saved,Layout Live,string Text) ReviewPending(Guid owner)
     {
-        var saved=LayoutJournal.Load(wakeJournal.Pending);
-        if(saved.Id!=owner)throw new IOException("待恢复记录已变化，请刷新后重新核对。");
+        var saved=wakeJournal.VerifyPair(owner);
         var live=new DisplayConfig().Read();
         if(!LayoutPlanner.SameInventory(saved.Baseline,live))
             throw new IOException("连接的屏幕与备份不同。请接回原屏幕并断开新增屏幕，保留待恢复记录。");

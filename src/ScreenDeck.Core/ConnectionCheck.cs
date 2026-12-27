@@ -21,7 +21,7 @@ public sealed record ConnectionCheck(bool Ready,bool Pending,int Present,bool Ma
         if(!Integrated)return HealthCode.Entry;
         if(!Ready)return ModeKnown?HealthCode.Available:HealthCode.Mode;
         if(Actual==null)return HealthCode.MissingOutput;
-        if(Actual!=Preset || (MeasuredHz is double hz && Math.Abs(hz-Preset.Hz)>=0.01))return HealthCode.Mismatch;
+        if(Actual!=Preset || (MeasuredHz is double hz && !RefreshRate.Matches(hz,Preset.Hz)))return HealthCode.Mismatch;
         int? goal=Preset.IsHd?200:Preset==DisplayProfile.Seamless?125:null;
         if(goal.HasValue && !Scale.HasValue)return HealthCode.DpiUnknown;
         if(goal.HasValue && Scale!=goal)return HealthCode.DpiMismatch;

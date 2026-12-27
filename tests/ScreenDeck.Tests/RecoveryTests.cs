@@ -23,14 +23,17 @@ public sealed class RecoveryTests : IDisposable
         public Layout Current = Panel();
         public int Writes;
         public bool Reject, Ignore;
+        public Action? OnValidate,OnApply;
         public Layout Read() => Current;
         public void Validate(Layout plan)
         {
+            OnValidate?.Invoke();
             if (Reject) throw new IOException("validation failed");
         }
         public void Apply(Layout plan)
         {
             Writes++;
+            OnApply?.Invoke();
             if (!Ignore) Current=plan;
         }
     }
@@ -129,5 +132,45 @@ public sealed class RecoveryTests : IDisposable
         l.Modes[0]=l.Modes[0] with {X=100};
         Assert.Throws<InvalidDataException>(()=>LayoutPlanner.CheckBaseline(l));
         Assert.Throws<InvalidDataException>(()=>LayoutPlanner.CheckBaseline(Panel() with {Modes=[]}));
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("different")]
+    [InlineData("after-validation")]
+    [InlineData("after-apply")]
+    public async Task ConflictingCopiesNeverCloseTransaction(string when)
+    {
+        var s=await Engine.Prepare(true);
+        api.Current=Panel(width:1920);
+        string original=Journal.FileName(s.Id);
+        void ReplaceOriginal()
+        {
+            var other=new LayoutJournal(Path.Combine(root,"alternative"));
+            other.Save(Panel(width:1920),false,s.Id);
+            File.Copy(other.FileName(s.Id),original,true);
+        }
+        if(when=="missing")File.Delete(original);
+        if(when=="different")ReplaceOriginal();
+        if(when=="after-validation")api.OnValidate=ReplaceOriginal;
+        if(when=="after-apply")api.OnApply=ReplaceOriginal;
+        var error=await Record.ExceptionAsync(()=>Engine.Restore(s.Id,true));
+        Assert.True(error is IOException or InvalidDataException);
+        Assert.Equal(when=="after-apply"?1:0,api.Writes);
+        Assert.True(Journal.IsPending);
+    }
+
+    [Fact]
+    public async Task WakeRechecksOriginalAfterIdleProbe()
+    {
+        var s=await Engine.Prepare(true);
+        int probes=0;
+        var result=await WakeRecovery.Reconcile(s.Id,Journal,api,()=>{
+            if(++probes==2)File.Delete(Journal.FileName(s.Id));
+            return Task.FromResult(true);
+        },1);
+        Assert.Equal(WakeResult.Review,result);
+        Assert.True(Journal.IsPending);
+        Assert.Equal(0,api.Writes);
     }
 }

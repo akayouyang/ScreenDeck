@@ -34,7 +34,7 @@ internal sealed partial class Setup {
             old.Verify(source,false);
             return old;
         }
-        throw new IOException("无法识别此版本或文件已变化。仅支持从受支持的 0.1.0、0.2.0、0.2.1、0.2.2、0.3.0 或 0.4.0 升级，禁止降级。原文件已保留。");
+        throw new IOException("无法识别此版本或文件已变化。仅支持从受支持的 0.1.0、0.2.0、0.2.1、0.2.2、0.3.0、0.4.0 或 0.4.1 升级，禁止降级。原文件已保留。");
     }
 
     Setup Previous(){
@@ -102,6 +102,8 @@ internal sealed partial class Setup {
         string stream=PathAt("stream-mode.json"),layout=PathAt(@"placement\panel.json");
         Directory.CreateDirectory(PathAt("placement"));
         File.WriteAllText(stream,"keep-stream");
+        File.WriteAllText(user+".bak","keep-manual-backup");
+        File.WriteAllText(stream+".bak","keep-stream-backup");
         File.WriteAllText(layout,"keep-layout");
         string extra=ProgramPath("user.txt");
         string interrupted=PathAt(".upgrade-interrupted");
@@ -115,13 +117,19 @@ internal sealed partial class Setup {
         try{Install(true);throw new Exception("rollback was not exercised");}
         catch(IOException ex){if(ex.Message!="SIMULATED")throw;}
         old.Verify(root,false);
+        Check(File.ReadAllText(user+".bak")=="keep-manual-backup" &&
+              File.ReadAllText(stream+".bak")=="keep-stream-backup","rollback preset backups");
         Check(Install(false)&&!Install(false),"upgrade / repeat");
         Check(File.ReadAllText(user)=="preserve"&&File.ReadAllText(PathAt(Prior+@"\ScreenDeck.Agent.exe"))=="legacy","upgrade data");
         foreach(string exe in new[]{Ui,Remove})Check(PointsTo(LinkPath(exe),ProgramPath(exe)),"upgraded shortcut");
         try{Uninstall();}finally{Environment.CurrentDirectory=cwd;}
         Check(File.ReadAllText(legacy)=="legacy","original agent after upgrade");
         Check(File.ReadAllText(stream)=="keep-stream" && File.ReadAllText(layout)=="keep-layout","preserve stream and placement");
-        // These two files exist only inside the isolated upgrade fixture.
+        Check(File.ReadAllText(user+".bak")=="keep-manual-backup" &&
+              File.ReadAllText(stream+".bak")=="keep-stream-backup","preserve preset backups");
+        // Only files created in this isolated upgrade fixture.
+        File.Delete(user+".bak");
+        File.Delete(stream+".bak");
         File.Delete(stream);
         File.Delete(layout);
         Directory.Delete(Path.GetDirectoryName(layout));

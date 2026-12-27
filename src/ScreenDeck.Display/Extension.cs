@@ -90,6 +90,6 @@ public static class Extension
         var m=live.Desktop(v);
         var goal=plan.Desktop(expected);
         return (m.X,m.Y,m.A,m.B)==(goal.X,goal.Y,goal.A,goal.B) && t.Rotation==expected.Route.Target.Rotation &&
-            t.HzD!=0 && Math.Abs((double)t.HzN/t.HzD-expected.Route.Target.HzN)<0.01;
+            RefreshRate.Matches(t.HzN,t.HzD,expected.Route.Target.HzN);
     }
 }

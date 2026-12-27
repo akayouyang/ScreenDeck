@@ -57,13 +57,13 @@ public sealed class StreamPreset(string directory)
     public void Repair(StreamChoice preview)
     {
         if(!preview.CanRepair || preview!=Inspect())throw new IOException("预设状态已变化，请刷新后重试。");
-        new ProfileStore(file).Save(preview.Mode,file+".invalid-"+Guid.NewGuid().ToString("N"));
+        new ProfileStore(file).Write(preview.Mode,file+".invalid-"+Guid.NewGuid().ToString("N"));
     }
 
     public void Save(DisplayProfile mode)
     {
         if(!mode.IsTabletPreset())throw new InvalidDataException("仅支持平板原生、高清或无缝预设。");
         if(Read()==mode && File.Exists(file))return;
-        new ProfileStore(file).Save(mode,file+".bak");
+        new ProfileStore(file).Write(mode,file+".bak");
     }
 }

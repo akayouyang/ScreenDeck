@@ -59,4 +59,53 @@ public class ProfileTests
         }
         finally {dir.Delete(true);}
     }
+
+    [Theory]
+    [InlineData("""{"Width":784,"Height":1176,"Hz":144,"Future":7}""")]
+    [InlineData("""{"Width":784,"Height":1176,"Hz":60,"Hz":144}""")]
+    [InlineData("""{"Width":784}""")]
+    [InlineData("broken")]
+    public void ManualSavePreservesUnreadableOrNewerData(string text)
+    {
+        var dir=Directory.CreateTempSubdirectory();
+        try{
+            var path=Path.Combine(dir.FullName,"manual.json");
+            File.WriteAllText(path,text);
+            var store=new ProfileStore(path);
+            Assert.Throws<InvalidDataException>(()=>store.Save(DisplayProfile.Pad5));
+            Assert.Equal(text,File.ReadAllText(path));
+            Assert.Single(dir.GetFiles());
+        }finally{dir.Delete(true);}
+    }
+
+    [Fact]
+    public void ManualReplacementKeepsLastGoodProfile()
+    {
+        var dir=Directory.CreateTempSubdirectory();
+        try{
+            var path=Path.Combine(dir.FullName,"manual.json");
+            var store=new ProfileStore(path);
+            store.Save(DisplayProfile.Seamless);
+            store.Save(DisplayProfile.Pad5);
+            Assert.Equal(DisplayProfile.Seamless,new ProfileStore(path+".bak").Load());
+            Assert.Equal(DisplayProfile.Pad5,store.Load());
+        }finally{dir.Delete(true);}
+    }
+
+    [Theory]
+    [InlineData(143999,1000,true)]
+    [InlineData(144001,1000,true)]
+    [InlineData(14399,100,false)]
+    [InlineData(14401,100,false)]
+    [InlineData(14398,100,false)]
+    [InlineData(144,1,true)]
+    [InlineData(0,0,false)]
+    public void SameRateDecisionForStreamAndDiagnostics(int n,int d,bool accepted)
+    {
+        var mode=DisplayProfile.Seamless;
+        Assert.Equal(accepted,RefreshRate.Matches((uint)n,(uint)d,mode.Hz));
+        var check=new ConnectionCheck(true,true,1,true,true,true,true,true,mode,mode,125)
+            {MeasuredHz=(double)n/d};
+        Assert.Equal(accepted,check.Code()==HealthCode.Running);
+    }
 }

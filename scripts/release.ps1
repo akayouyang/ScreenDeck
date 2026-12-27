@@ -60,8 +60,9 @@ try {
         }
     }finally{$zip.Dispose()}
     $exe="ScreenDeck-Setup-$version-x64.exe"
-    $known=@('0.1.0-2a8a','0.1.0-ff73','0.2.0-4c72','0.2.1-ff40','0.2.2-78da','0.3.0-11a9','0.4.0-9cb6')
+    $known=@('0.1.0-2a8a','0.1.0-ff73','0.2.0-4c72','0.2.1-ff40','0.2.2-78da','0.3.0-11a9','0.4.0-9cb6','0.4.1-65a5')
     $uninstallers=@{}
+    $tested=@{}
     foreach($key in $known){
         $manifest=Get-Item -LiteralPath "packaging/$key.sha256"
         $entries=@{}
@@ -92,12 +93,16 @@ try {
     if($p.ExitCode -ne 0){throw "Sandbox failed ($($p.ExitCode)): $stage/setup-test-error.txt"}
     if(Get-ChildItem $stage -Filter 'fixture-*'){throw 'Installation fixture residue'}
     $fixtureNumber=0; foreach($old in $PreviousPayload){
+        $proof=(Get-FileHash -LiteralPath (Join-Path $old 'Application/Uninstall.exe')).Hash
+        if(!$uninstallers.ContainsKey($proof)){throw "Unrecognized previous payload: $old"}
+        $tested.Add($uninstallers[$proof],$true)
         $fixtureNumber++; $test=(New-Item -ItemType Directory "$stage/u$fixtureNumber").FullName
         Copy-Item -LiteralPath (Resolve-Path $old).Path -Destination "$test/previous" -Recurse
         $p=Start-Process "$check/$exe" -ArgumentList '--offline-test' -WorkingDirectory $test -WindowStyle Hidden -PassThru -Wait
         if($p.ExitCode -ne 0 -or (Get-ChildItem $test -Filter 'fixture-*')){throw "Upgrade failed: $test/setup-test-error.txt"}
         Write-Output "PASS prior payload upgrade, rollback and uninstall: $old"
     }
+    Write-Output "Prior inventories exercised: $($tested.Count)/$($known.Count)"
     $output=(New-Item -ItemType Directory -Force artifacts/release).FullName
     Copy-Item "$stage/$name.zip" $output -Force
     "$( (Get-FileHash "$output/$name.zip").Hash )  $name.zip" | Set-Content "$output/$name.zip.sha256" -Encoding ascii

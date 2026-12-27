@@ -349,7 +349,7 @@ public partial class MainWindow
         var mode=docks[selectedDock];
         if(!latest.Ready || !latest.Managed || latest.Pending!=id || hosts.Length!=1 || hosts[0]!=hostPanel ||
            screens.Length!=1 || screens[0].Width!=mode.Width || screens[0].Height!=mode.Height ||
-           screens[0].Denominator==0 || Math.Abs((double)screens[0].Numerator/screens[0].Denominator-mode.Hz)>.01)
+           !RefreshRate.Matches(screens[0].Numerator,screens[0].Denominator,mode.Hz))
             throw new IOException("当前屏幕与预设不符，请刷新后核对。");
         draft=draft.Capture(hostPanel.Width,hostPanel.Height,mode,screens[0].X-hostPanel.X,screens[0].Y-hostPanel.Y);
         DrawDock();

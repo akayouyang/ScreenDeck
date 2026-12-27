@@ -20,7 +20,7 @@ public static class LogAdvice
         {
             string? help=line switch
             {
-                _ when line.Contains("Snapshot checksum mismatch") || line.Contains("Unsupported snapshot")=>
+                _ when line.Contains("Recovery snapshot conflict") || line.Contains("Snapshot checksum mismatch") || line.Contains("Unsupported snapshot")=>
                     "布局备份校验失败或版本不兼容。请保留原记录，核对管理器与 Agent 版本，勿手动删除待恢复文件。",
                 _ when line.Contains("Inventory or layout changed") || line.Contains("Baseline changed after backup")=>
                     "备份后屏幕或布局发生变化。请接回原有屏幕，等待 Windows 识别稳定后刷新。",

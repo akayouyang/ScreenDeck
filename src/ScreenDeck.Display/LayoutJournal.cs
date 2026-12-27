@@ -51,14 +51,29 @@ public sealed class LayoutJournal(string directory)
         if (arm)
         {
             Persist(Pending,verified);
-            return Load(Pending);
+            return VerifyPair(s.Id,verified);
         }
         return verified;
     }
 
-    public void Complete(Guid id)
+    // Both files are created from one snapshot. Compare all persisted fields,
+    // including inactive routes and timing data ignored by geometry checks.
+    public Snapshot VerifyPair(Guid id,Snapshot? previouslyRead=null)
     {
-        if (Load(Pending).Id != id) throw new IOException("Recovery owner changed");
+        var current=Load(Pending);
+        if(current.Id!=id)throw new IOException("Stale recovery request");
+        var original=Load(FileName(id));
+        var data=JsonSerializer.SerializeToUtf8Bytes(current);
+        if(!data.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(original)) ||
+           previouslyRead!=null && !data.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(previouslyRead)))
+            throw new InvalidDataException("Recovery snapshot conflict. 布局备份与待恢复记录不一致，请保留两份文件。");
+        return current;
+    }
+
+    public void Complete(Snapshot expected)
+    {
+        var id=expected.Id;
+        VerifyPair(id,expected);
         File.Move(Pending,Path.Combine(directory,$"{id:N}.restored.json"),false);
     }
 }

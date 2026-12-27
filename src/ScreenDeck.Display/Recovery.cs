@@ -52,8 +52,7 @@ public sealed class Recovery(IDisplaySystem api, LayoutJournal journal, Func<int
 
     public async Task<bool> Restore(Guid expected, bool permitApply)
     {
-        var snap = LayoutJournal.Load(journal.Pending);
-        if (snap.Id != expected) throw new IOException("Stale recovery request");
+        var snap = journal.VerifyPair(expected);
         var saved = snap.Baseline;
         // Never delete by an old index. After a crash let the VDD watchdog detach first.
         var current = await Stable(l=>present()==0 && LayoutPlanner.SameInventory(saved,l));
@@ -66,10 +65,11 @@ public sealed class Recovery(IDisplaySystem api, LayoutJournal journal, Func<int
                 throw new IOException("Inventory or layout changed before replay");
             var plan = LayoutPlanner.Restore(saved,live);
             api.Validate(plan);
+            journal.VerifyPair(expected,snap);
             api.Apply(plan);
         }
         await Stable(l=>present()==0 && LayoutPlanner.Matches(saved,l));
-        journal.Complete(expected);
+        journal.Complete(snap);
         return changed;
     }
 }

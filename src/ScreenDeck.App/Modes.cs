@@ -25,7 +25,7 @@ public partial class MainWindow
     void SetupModes()
     {
         try {if(File.Exists(preference))saved=new ProfileStore(preference).Load();}
-        catch(Exception){settingsWarning="上次预设无法读取，已临时使用 vivo 竖屏。";}
+        catch(Exception){settingsWarning="手动预设无法读取，临时使用 vivo 竖屏。请先备份并核对 manual.json。";}
         SetMode(saved);
         var descriptor=DependencyPropertyDescriptor.FromProperty(ComboBox.TextProperty,typeof(ComboBox))!;
         descriptor.AddValueChanged(Resolution,(_,_)=>RefreshRates(true));
@@ -159,7 +159,7 @@ public partial class MainWindow
 
     HashSet<DisplayProfile> liveModes=[];
     bool IsCurrent(DisplayProfile p)=>state?.Screens.Any(s=>s.Parsec && s.Width==p.Width && s.Height==p.Height &&
-        s.Denominator!=0 && Math.Abs((double)s.Numerator/s.Denominator-p.Hz)<0.01)==true;
+        RefreshRate.Matches(s.Numerator,s.Denominator,p.Hz))==true;
 
     async Task LoadInventory(State current)
     {

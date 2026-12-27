@@ -9,11 +9,19 @@ public static class WakeRecovery
         IDisplaySystem display,Func<Task<bool>> clear,int interval=350)
     {
         if(!journal.IsPending)return WakeResult.Idle;
+        try{return await Check(before,journal,display,clear,interval);}
+        catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return WakeResult.Review;
+        }
+    }
+
+    static async Task<WakeResult> Check(Guid? before,LayoutJournal journal,
+        IDisplaySystem display,Func<Task<bool>> clear,int interval)
+    {
         var pending=LayoutJournal.Load(journal.Pending);
         if(before!=pending.Id)return WakeResult.DifferentSession;
-        var original=LayoutJournal.Load(journal.FileName(pending.Id));
-        if(original.Id!=pending.Id || original.Created!=pending.Created || !LayoutPlanner.Matches(original.Baseline,pending.Baseline))
-            return WakeResult.Review;
+        var original=journal.VerifyPair(pending.Id,pending);
         if(!await clear())return WakeResult.Active;
         for(int i=0;i<4;i++)
         {
@@ -27,7 +35,7 @@ public static class WakeRecovery
         if(final.Created!=original.Created || !LayoutPlanner.Matches(original.Baseline,final.Baseline))
             return WakeResult.Review;
         if(!LayoutPlanner.Matches(original.Baseline,display.Read()))return WakeResult.Review;
-        journal.Complete(original.Id);
+        journal.Complete(original);
         return WakeResult.Settled;
     }
 }

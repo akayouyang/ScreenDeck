@@ -45,26 +45,51 @@ public sealed record DisplayProfile(uint Width, uint Height, uint Hz)
 
 public sealed class ProfileStore(string file)
 {
-    public DisplayProfile Load() => File.Exists(file)
-        ? (JsonSerializer.Deserialize<DisplayProfile>(File.ReadAllBytes(file))
-            ?? throw new InvalidDataException("Empty display profile")).Checked()
-        : DisplayProfile.Standard;
+    public DisplayProfile Load()
+    {
+        if(!File.Exists(file))return DisplayProfile.Standard;
+        using var stream=File.OpenRead(file);
+        if(stream.Length>8192)throw new InvalidDataException("预设文件过大，已保留原文件。");
+        try{
+            using var doc=JsonDocument.Parse(stream,new JsonDocumentOptions{MaxDepth=4});
+            if(doc.RootElement.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("预设格式错误。");
+            HashSet<string> fields=[];
+            foreach(var property in doc.RootElement.EnumerateObject()){
+                if(property.Name is not ("Width" or "Height" or "Hz") || !fields.Add(property.Name))
+                    throw new InvalidDataException("预设字段重复或版本不兼容，已保留原文件。");
+            }
+            return doc.RootElement.Deserialize<DisplayProfile>()!.Checked();
+        }catch(JsonException error){throw new InvalidDataException("预设损坏，已保留原文件。",error);}
+    }
 
-    public void Save(DisplayProfile profile,string? backup=null)
+    public void Save(DisplayProfile profile)
+    {
+        profile.Checked();
+        bool existed=File.Exists(file);
+        if(existed){
+            try{if(Load()==profile)return;}
+            catch(ArgumentOutOfRangeException e){throw new InvalidDataException("原预设尺寸或刷新率无效，已保留原文件。",e);}
+        }
+        Write(profile,existed?file+".bak":null);
+    }
+
+    // StreamPreset performs separate compatibility and explicit repair checks.
+    internal void Write(DisplayProfile profile,string? backup)
     {
         profile.Checked();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try
-        {
-            using (var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            {
+        bool created=false;
+        try{
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                created=true;
                 JsonSerializer.Serialize(stream,profile,new JsonSerializerOptions { WriteIndented=true });
                 stream.Flush(true);
             }
             if(backup!=null && File.Exists(file))File.Replace(temp,file,backup);
-            else File.Move(temp,file,backup==null);
+            else File.Move(temp,file,false);
+            created=false;
         }
-        finally { File.Delete(temp); }
+        finally {if(created)File.Delete(temp);}
     }
 }

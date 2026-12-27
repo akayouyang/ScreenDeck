@@ -69,7 +69,7 @@ internal static class SunshineHook
                 throw Mismatch("clone");
             if(virtualScreen.Width!=mode.Width || virtualScreen.Height!=mode.Height)
                 throw Mismatch("size");
-            if(virtualScreen.Denominator==0 || virtualScreen.Numerator!=(long)mode.Hz*virtualScreen.Denominator)
+            if(!RefreshRate.Matches(virtualScreen.Numerator,virtualScreen.Denominator,mode.Hz))
                 throw Mismatch("rate");
             if(OutputIdentity.Predict(virtualScreen.Path)!=expected)throw Mismatch("target");
             if(config.Output()!=expected)throw Mismatch("config");
