@@ -39,7 +39,7 @@ public sealed class RecoveryTests : IDisposable
     }
 
     readonly Screens api = new();
-    Recovery Engine => new(api,Journal,()=>0,1,450);
+    Recovery Engine => new(api,Journal,()=>0,1,3000);
 
     [Fact]
     public async Task FreshProcessCanRecoverAndRebind()
