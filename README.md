@@ -4,7 +4,7 @@ Windows 10/11 x64 · .NET 8 · C++ · MIT（第三方例外见 THIRD_PARTY_NOTIC
 
 ScreenDeck 是一个 Windows 虚拟显示器管理工具。使用 Sunshine 和 Moonlight 串流时，可以为平板创建独立扩展屏，在会话结束后核对并恢复原来的显示布局。
 
-[最新版本 v0.3.0](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.3.0) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+[最新版本 v0.4.2](https://github.com/akayouyang/ScreenDeck/releases/tag/v0.4.2) · [安装与升级指南](docs/USER-GUIDE.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 [长期路线图与验收计划](docs/ROADMAP.md) · [离线布局体验](docs/LAYOUT-DEMO.md)
 
@@ -12,9 +12,15 @@ ScreenDeck 是一个 Windows 虚拟显示器管理工具。使用 Sunshine 和 M
 
 需要 .NET 8 桌面运行时和兼容的 Parsec VDD。安装包未签名，不含驱动、Sunshine 或 Moonlight。当前串流预设面向 vivo Pad5 Pro 竖屏，手动模式可另选分辨率及刷新率。
 
-## 0.4.2 · 本地候选版
+## 0.4.2 · 下载与更新
 
-合并布局编辑器、连接诊断与会话记录改进。统一刷新率校验，保护手动预设，恢复前后复核同一事务的原始备份和待恢复记录。支持从已收录的 0.4.1 安装包升级。验证范围为离线构建和隔离副本。
+合并布局编辑器、连接诊断与会话记录改进。统一刷新率校验，保护手动预设，恢复前后复核同一事务的原始备份和待恢复记录。支持从已收录的 0.4.1 安装包升级。已验证从 0.3.0 就地升级及 vivo Pad5 Pro 竖屏串流与恢复。
+
+[下载 Windows x64 安装包](https://github.com/akayouyang/ScreenDeck/releases/download/v0.4.2/ScreenDeck-0.4.2-win-x64.zip) · [下载独立布局体验版](https://github.com/akayouyang/ScreenDeck/releases/download/v0.4.2/ScreenDeck-LayoutDemo-0.4.2-win-x64.zip)
+
+**安装兼容性提醒**　[GitHub Windows 运行器的隔离安装测试](https://github.com/akayouyang/ScreenDeck/actions/runs/52054198377)中，系统将“卸载 ScreenDeck.lnk”的中文转成问号，导致创建快捷方式失败。无法正确处理中文快捷方式名称的 Windows 环境可能安装失败，建议等待修复或先使用独立布局体验版。请勿删除原安装目录或备份。
+
+部分带引号的会话编号可能导致诊断时间线漏显示连接、断开和启动请求。排查时请同时核对本机 Agent 和 Sunshine 日志。
 
 ## 0.4.1 · 本地候选版
 
