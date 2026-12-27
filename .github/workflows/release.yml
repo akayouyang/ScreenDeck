@@ -33,7 +33,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          Get-ChildItem artifacts/pack-* -Recurse -File -Filter setup-test-error.txt -ErrorAction SilentlyContinue |
+          Get-ChildItem -LiteralPath artifacts -Recurse -Force -File -Filter setup-test-error.txt -ErrorAction SilentlyContinue |
             ForEach-Object { Get-Content -LiteralPath $_.FullName -TotalCount 25 }
       - name: Require both versioned bundles before artifact upload
         shell: pwsh
